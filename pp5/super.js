@@ -271,23 +271,50 @@
       (keys.length ? '<button class="btn pri" data-pubc="stale"' + (stale.length ? '' : ' disabled') + '>🔄 อัปเดตห้องที่มีข้อมูลใหม่ (' + stale.length + ')</button><button class="btn" data-pubc="all">อัปเดตทุกห้อง (' + keys.length + ')</button>' : '') + '</div>' +
       (keys.length ? '<div class="pubc-list">' + keys.map(function (k) {
         var c = cls[k], p = S.pub[k], isStale = stale.indexOf(k) >= 0;
-        return '<div class="pubc' + (isStale ? ' stale' : '') + '"><b>ป.' + c.level + '/' + c.room + '</b><small>' + c.n + ' ไฟล์ · ' +
+        var just = S.justPub && S.justPub[k] && Date.now() - S.justPub[k] < 10 * 60000;
+        return '<div class="pubc' + (isStale ? ' stale' : '') + (just ? ' just' : '') + '"><b>ป.' + c.level + '/' + c.room + (just ? ' <span class="pubc-just">✨ เพิ่งอัปเดต</span>' : '') + '</b><small>' + c.n + ' ไฟล์ · ' +
           (p ? 'ประกาศ ' + (p.count || 0) + ' คน · ' + fmtDate(p.updatedAt) : 'ยังไม่เคยประกาศ') + '</small>' +
           (isStale ? '<span class="pubc-new">มีข้อมูลใหม่</span>' : '<span class="pubc-ok">✓ ล่าสุดแล้ว</span>') +
           '<button class="btn' + (isStale ? ' pri' : '') + '" data-pubc="' + k + '">อัปเดต</button></div>';
       }).join('') + '</div>' : '<p class="sub">ยังไม่มีไฟล์ ปพ. ของปีนี้</p>') +
       '<div class="pubc-msg" id="supPubMsg"></div></section>';
   }
+  // อัปเดตหน้าประกาศผล: แสดงหน้าต่างความคืบหน้าทีละห้อง (รอ → กำลังทำ → ✅/❌) จนเสร็จ
   async function pubRun(keys) {
-    var msg = $('supPubMsg'), ok = 0, ppl = 0;
+    var ok = 0, ppl = 0, t0 = Date.now(), st = keys.map(function () { return { s: 'wait', t: '' }; });
+    var ov = document.createElement('div'); ov.className = 'pubp-ov';
+    ov.innerHTML = '<div class="pubp"><div class="pubp-h"><span class="pubp-spin"></span><div><b id="pubpT">กำลังอัปเดตหน้าประกาศผล...</b><small id="pubpS"></small></div></div>' +
+      '<div class="pubp-bar"><i id="pubpBar"></i></div><div class="pubp-pct" id="pubpPct">0%</div><div class="pubp-list" id="pubpList"></div><div class="pubp-f" id="pubpF"></div></div>';
+    document.body.appendChild(ov);
+    function draw(cur) {
+      var done = st.filter(function (x) { return x.s === 'ok' || x.s === 'err'; }).length, pct = Math.round(done / keys.length * 100);
+      ov.querySelector('#pubpBar').style.width = pct + '%'; ov.querySelector('#pubpPct').textContent = pct + '% · ' + done + '/' + keys.length + ' ห้อง';
+      if (cur != null) { var p = keys[cur].split('|'); ov.querySelector('#pubpS').textContent = 'ป.' + p[1] + '/' + p[2] + ' · ปีการศึกษา ' + p[0]; }
+      ov.querySelector('#pubpList').innerHTML = keys.map(function (k, i) {
+        var p = k.split('|'), x = st[i], ic = { wait: '⏳', run: '🔄', ok: '✅', err: '❌' }[x.s];
+        return '<div class="pubp-it ' + x.s + '"><span class="ic">' + ic + '</span><b>ป.' + p[1] + '/' + p[2] + '</b><small>' + ({ wait: 'รอคิว', run: 'กำลังอัปเดต...' }[x.s] || x.t) + '</small></div>';
+      }).join('');
+      var run = ov.querySelector('.pubp-it.run'); if (run) run.scrollIntoView({ block: 'nearest' });
+    }
+    draw(0);
     for (var i = 0; i < keys.length; i++) {
       var p = keys[i].split('|');
-      if (msg) msg.textContent = 'กำลังอัปเดต ป.' + p[1] + '/' + p[2] + ' (' + (i + 1) + '/' + keys.length + ')...';
-      try { ppl += await publishCls(+p[0], +p[1], +p[2]); ok++; } catch (e) { toast('ป.' + p[1] + '/' + p[2] + ': ' + e.message, 'err'); }
+      st[i].s = 'run'; draw(i);
+      try { var n = await publishCls(+p[0], +p[1], +p[2]); ppl += n; ok++; st[i] = { s: 'ok', t: 'ประกาศ ' + n + ' คน' }; }
+      catch (e) { st[i] = { s: 'err', t: window.PP5Friendly ? PP5Friendly(e.message) : e.message }; }
+      draw(i);
     }
     try { S.pub = await DB.publicStatus(); } catch (e) {}
-    toast('อัปเดตหน้าประกาศผลแล้ว ' + ok + ' ห้อง (' + ppl + ' คน)', 'ok');
-    render(); var c = $('supPub'); if (c) c.scrollIntoView({ block: 'start' });
+    var bad = keys.length - ok, sec = Math.round((Date.now() - t0) / 1000);
+    ov.querySelector('.pubp').classList.add(bad ? 'some-err' : 'done');
+    ov.querySelector('.pubp-spin').outerHTML = '<span class="pubp-big">' + (bad ? '⚠️' : '✅') + '</span>';
+    ov.querySelector('#pubpT').textContent = bad ? 'อัปเดตเสร็จ ' + ok + ' ห้อง · ไม่สำเร็จ ' + bad + ' ห้อง' : 'อัปเดตหน้าประกาศผลเรียบร้อยแล้ว!';
+    ov.querySelector('#pubpS').textContent = ok + ' ห้อง · ' + ppl + ' คน · ใช้เวลา ' + (sec < 60 ? sec + ' วินาที' : Math.floor(sec / 60) + ' นาที ' + (sec % 60) + ' วินาที');
+    var home = window.PP5_HOME || '';
+    ov.querySelector('#pubpF').innerHTML = (home ? '<a class="btn" href="' + esc(home) + '" target="_blank" rel="noopener">👁 เปิดดูหน้าประกาศผล</a>' : '') + '<button class="btn pri" id="pubpClose">ตกลง</button>';
+    S.justPub = {}; keys.forEach(function (k, i) { if (st[i].s === 'ok') S.justPub[k] = Date.now(); });
+    ov.querySelector('#pubpClose').onclick = function () { ov.remove(); render(); var c = $('supPub'); if (c) c.scrollIntoView({ block: 'start' }); };
+    toast(bad ? 'อัปเดตแล้ว ' + ok + ' ห้อง · ไม่สำเร็จ ' + bad + ' ห้อง' : 'อัปเดตหน้าประกาศผลแล้ว ' + ok + ' ห้อง (' + ppl + ' คน)', bad ? 'err' : 'ok');
   }
   function impCtx(rec, all) {
     all = all || [rec];
