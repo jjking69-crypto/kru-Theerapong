@@ -294,6 +294,7 @@
     all = all || [rec];
     var cls = { year: rec.year, level: rec.level, room: rec.room };
     var p5 = all.filter(function (x) { return x.slot !== 'pp6'; }), p6 = all.filter(function (x) { return x.slot === 'pp6'; })[0] || null;
+    if (p6 && p6.data && window.PP5Model && PP5Model.syncPP6) PP5Model.syncPP6(p6.data, p5.filter(function (x) { return x.data; }).map(function (x) { return x.data; }));   // คะแนนรายวิชาล่าสุดจาก ปพ.5
     var rc = { esc: esc, toast: toast, classRecords: function () { return p5; }, pp6Record: function () { return p6; }, brand: function () { return null; }, sig: function () { return null; } };
     return { esc: esc, toast: toast, store: function () { return DB; }, classInfo: function () { return cls; }, classRecords: function () { return p5; }, pp6Record: function () { return p6; },
       className: function () { return 'ป.' + cls.level + '/' + cls.room; }, reportCtx: rc,

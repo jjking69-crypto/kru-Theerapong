@@ -338,6 +338,32 @@
     if (c2 != null) out.t2 = { collect: c2, exam: e2, total: (c2 || 0) + (e2 || 0) };
     return out;
   }
+  // ปพ.6 ที่บันทึก/อัปโหลดไว้แล้ว: ดึงคะแนนล่าสุดจาก ปพ.5 มาใส่ทุกครั้ง (ปพ.5 เป็นข้อมูลหลักของคะแนนรายวิชา)
+  // ใส่เฉพาะช่องที่ ปพ.5 มีคะแนน · ข้อมูลที่กรอกใน ปพ.6 เอง (สุขภาพ เวลาเรียน นักเรียนย้ายเข้า ฯลฯ) คงเดิม · คืนจำนวนช่องที่เปลี่ยน
+  function syncPP6(d6, recs5) {
+    recs5 = (recs5 || []).filter(function (d) { return d && d.students && d.meta && d.meta.code; });
+    if (!d6 || !d6.students || !d6.students.length || !recs5.length) return 0;
+    var m = d6.meta || {}, n = 0;
+    var der = pp6FromPP5({ year: m.year, level: m.level, room: m.room, stage: m.stage, students: d6.students.map(function (s) { return { no: s.no, id: s.id, prefix: s.prefix, first: s.first, last: s.last, name: s.name, sex: s.sex, status: s.status }; }), records: recs5 });
+    d6.subjects = d6.subjects || [];
+    der.subjects.forEach(function (sub) { if (!d6.subjects.some(function (x) { return x.code === sub.code; })) { d6.subjects.push(sub); n++; } });
+    d6.students.forEach(function (st) {
+      var ds = findStu(der.students, st);
+      if (!ds) return;
+      ['t1', 't2'].forEach(function (t) {
+        st[t] = st[t] || {};
+        Object.keys(ds[t] || {}).forEach(function (code) {
+          var v = ds[t][code];
+          if (!v || (v.collect == null && v.exam == null)) return;
+          var cur = st[t][code];
+          if (cur && cur.collect === v.collect && cur.exam === v.exam) return;
+          st[t][code] = { collect: v.collect, exam: v.exam, total: v.total }; n++;
+        });
+      });
+    });
+    if (n) fillPP6(d6, true);
+    return n;
+  }
   function pp6FromPP5(o) {
     var recs = (o.records || []).filter(function (d) { return d && d.students; });
     var subjects = recs.map(function (d) {
@@ -674,7 +700,7 @@
 
   return {
     newPP5: newPP5, newPP6: newPP6, fillPP5: fillPP5, fillPP6: fillPP6, pp6FromPP5: pp6FromPP5, pp5TermScores: pp5TermScores, findStu: findStu, nameKey: nameKey,
-    exportPP5: exportPP5, exportPP6: exportPP6, toBlob: toBlob, completeness: completeness, activeTerm: activeTerm, termDays: termDays, teachHours: teachHours, ymd: ymd,
+    exportPP5: exportPP5, exportPP6: exportPP6, toBlob: toBlob, completeness: completeness, syncPP6: syncPP6, activeTerm: activeTerm, termDays: termDays, teachHours: teachHours, ymd: ymd,
     defaultSubjects: defaultSubjects, subjectDefaults: subjectDefaults, blankStudent: blankStudent, copyRoster: copyRoster,
     gradeOf: gradeOf, fullName: fullName, stageName: stageName,
     CHAR_ITEMS: CHAR_ITEMS, RTW_ITEMS: RTW_ITEMS, COMPETENCY: COMPETENCY, LEVEL_TEXT: LEVEL_TEXT

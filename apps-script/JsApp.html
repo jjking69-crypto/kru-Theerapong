@@ -681,9 +681,26 @@
   // ---------- ปพ.6: ใช้ไฟล์ที่อัปโหลด ถ้าไม่มีสร้างจาก ปพ.5 ของห้องให้อัตโนมัติ ----------
   var vcache = {};
   function vSettingsKey(key) { return 'pp5-vset:' + key; }
+  // บันทึก ปพ.6 ที่อัปเดตคะแนนจาก ปพ.5 แล้วขึ้นระบบอัตโนมัติ (เฉพาะผู้ที่แก้ห้องนั้นได้)
+  var syncQ = {};
+  function persistSync(rec) {
+    if (DB === LocalDB || DB.role === 'director' || (isKru() && kruPP6().indexOf(rec.level + '/' + rec.room) < 0) || syncQ[rec.key]) return;
+    syncQ[rec.key] = setTimeout(function () {
+      delete syncQ[rec.key];
+      saveEdited('pp6', rec.data, rec.key, { auto: true }).then(function (nr) { nr._sync = rec._sync; }, function (e) { console.warn('pp6 sync save', e); });
+    }, 1500);
+  }
   function virtualPP6(cls, rs) {
     var real = rs.filter(function (r) { return r.slot === 'pp6'; })[0];
-    if (real) return real;
+    if (real) {
+      // ปพ.6 ที่บันทึกไว้แล้ว → อัปเดตคะแนนรายวิชาจาก ปพ.5 ล่าสุด (เมื่อ ปพ.5 เปลี่ยน)
+      if (real.data) {
+        var p5r = rs.filter(function (r) { return r.slot !== 'pp6' && r.data; });
+        var sg = (real.uploadedAt || 0) + '|' + p5r.map(function (r) { return r.key + ':' + (r.uploadedAt || 0); }).join(',');
+        if (real._sync !== sg) { real._sync = sg; var nch = PP5Model.syncPP6(real.data, p5r.map(function (r) { return r.data; })); if (nch) { real.synced = (real.synced || 0) + nch; persistSync(real); } }
+      }
+      return real;
+    }
     var p5 = rs.filter(function (r) { return r.slot !== 'pp6' && r.data; })
       .sort(function (a, b) { return slotOrder(a.slot) - slotOrder(b.slot); });
     if (!p5.length) return null;
@@ -2275,11 +2292,23 @@
         '<button type="button" class="sn-i' + (kru ? ' on2' : '') + '" data-sto="kru"><span>👤</span>ระบบครู (รายบุคคล)</button>' +
         '<button type="button" class="sn-i' + (!adm && !dir && !kru ? ' on2' : '') + '" data-sto="teacher"><span>🏫</span>ระบบโรงเรียน</button>' +
         '<button type="button" class="sn-i' + (dir ? ' on2' : '') + '" data-sto="director"><span>👔</span>ระบบผู้อำนวยการ</button>' +
-        '<button type="button" class="sn-i" data-sto="admin"><span>🛡</span>ระบบแอดมิน</button>' +
+        (home ? '<a class="sn-i" href="' + esc(home + '?page=super') + '" target="_top" data-adm="1"><span>🛡</span>ระบบแอดมิน</a>' : '<button type="button" class="sn-i" data-sto="admin"><span>🛡</span>ระบบแอดมิน</button>') +
         '<div class="sn-sec"></div>' +
         (home ? '<a class="sn-i" href="' + esc(home) + '" target="_top"><span>🏠</span>หน้าแรก (ประกาศผล)</a>' : '') +
         '<button type="button" class="sn-i out" data-sout="1"><span>↪</span>ออกจากระบบ</button>');
   }
+  // ลิงก์ไประบบแอดมิน (ลิงก์จริง ไม่ใช้สคริปต์เปลี่ยนหน้า — Apps Script บางเครื่องบล็อกการเปลี่ยนหน้าด้วยสคริปต์)
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest('a[data-adm]'); if (!a) return;
+    try { sessionStorage.removeItem('pp5-admin-pin'); } catch (er) {}
+    var href = a.href;
+    setTimeout(function () {   // ถ้ายังอยู่หน้าเดิม (เปลี่ยนหน้าไม่ได้) → แสดงลิงก์ให้กดเอง
+      if (document.visibilityState === 'hidden') return;
+      toast('ถ้าหน้าไม่เปลี่ยน กดลิงก์ "เปิดระบบแอดมิน" ที่ขึ้นด้านล่าง', 'info');
+      var t = document.createElement('a'); t.href = href; t.target = '_blank'; t.rel = 'noopener'; t.className = 'toast info adm-open'; t.textContent = '🛡 เปิดระบบแอดมิน (แท็บใหม่)';
+      $('toasts').appendChild(t); setTimeout(function () { t.remove(); }, 15000);
+    }, 2500);
+  }, true);
   function sideDrawer(open) { document.body.classList.toggle('side-show', open); $('sideScrim').hidden = !open; }
   if ($('sideNav')) {
     $('sideNav').addEventListener('click', function (e) {
@@ -2310,7 +2339,7 @@
       '<button data-to="kru"' + (kru ? ' class="on"' : '') + '>👤 ระบบครู (รายบุคคล)</button>' +
       '<button data-to="teacher"' + (!adm && !dir && !kru ? ' class="on"' : '') + '>🏫 ระบบโรงเรียน</button>' +
       '<button data-to="director"' + (dir ? ' class="on"' : '') + '>👔 ระบบผู้อำนวยการ</button>' +
-      '<button data-to="admin">🛡 ระบบแอดมิน</button></div></div>' +
+      (home ? '<a class="sw-a" href="' + esc(home + '?page=super') + '" target="_top" data-adm="1">🛡 ระบบแอดมิน</a>' : '<button data-to="admin">🛡 ระบบแอดมิน</button>') + '</div></div>' +
       '<button class="tb out-tb" data-top="logout">↪ ออกจากระบบ</button>';
     $('upBtn').hidden = !adm;   // ปุ่มอัปโหลดรวม: เฉพาะแอดมิน
   }

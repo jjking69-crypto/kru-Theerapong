@@ -167,6 +167,8 @@
         if (r.data) continue;
         if (inflight[r.key]) { waits.push(inflight[r.key].then(function (rr) { return function (d) { if (d && !rr.data) rr.data = d; }; }(r))); continue; }
         var c = await IDB.get(r.key);
+        if (r.data) continue;   // ระหว่างรอ มีคำขออื่นโหลดให้แล้ว
+        if (inflight[r.key]) { waits.push(inflight[r.key]); continue; }
         if (c && c.at === (r.uploadedAt || 0) && c.data) r.data = c.data; else miss.push(r);
       }
       if (miss.length) {
@@ -174,7 +176,7 @@
         miss.forEach(function (r) {
           inflight[r.key] = req.then(function (map) {
             var d = map && map[r.key] ? JSON.parse(map[r.key]) : null;
-            if (d) { r.data = d; IDB.put(r.key, { at: r.uploadedAt || 0, data: d }); }
+            if (d && !r.data) { r.data = d; IDB.put(r.key, { at: r.uploadedAt || 0, data: d }); }   // ไม่ทับข้อมูลที่โหลด/แก้ในหน้าจอแล้ว
             return d;
           }).finally(function () { delete inflight[r.key]; });
           waits.push(inflight[r.key]);
