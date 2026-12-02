@@ -928,6 +928,12 @@
   var editorCtx = {
     terms: function () { return termsAll; },
     store: function () { return DB === LocalDB ? null : DB; },
+    uploadInto: function (kind, slot, cls) {
+      var key = classKey(cls.year, cls.level, cls.room) + '|' + slot, before = records.filter(function (r) { return r.key === key; })[0];
+      state.level = cls.level; state.room = cls.room;
+      reopenAfter = { kind: kind, key: key, rec: before || null };
+      pickFor(slot);
+    },
     esc: esc, toast: toast, setBusy: setBusy,
     rerender: function () { render(); },
     classInfo: curClass,
@@ -2048,9 +2054,18 @@
     else if (b.dataset.rb === 'exam') openExamImport();
     else if (b.dataset.rb === 'view' && leaveEditor()) { state.tab = 'roster'; render(); }
   });
-  $('fileOne').addEventListener('change', function (e) {
+  var reopenAfter = null;   // อัปโหลดจากหน้ากรอก → เปิดหน้ากรอกใหม่ด้วยข้อมูลจากไฟล์
+  $('fileOne').addEventListener('change', async function (e) {
     var exp = pendingSlot && pendingSlot !== '__extra' ? { level: state.level, room: state.room, slot: pendingSlot } : null;
-    handleFiles(e.target.files, exp);
+    var ro = reopenAfter; reopenAfter = null;
+    await handleFiles(e.target.files, exp);
+    if (!ro) return;
+    var rec = records.filter(function (r) { return r.key === ro.key; })[0];
+    if (!rec || rec === ro.rec) return;   // ไม่ได้อัปโหลด (ยกเลิก / ไฟล์ของวิชาอื่น)
+    if (window.PP5Editor && PP5Editor.active()) PP5Editor.close(true);
+    if (!rec.data && DB.ensureData) await DB.ensureData([rec]);
+    PP5Editor.open({ kind: ro.kind, key: rec.key }, editorCtx);
+    toast('ใช้ข้อมูลจากไฟล์ที่อัปโหลดแล้ว · แก้ไขต่อได้เลย', 'ok');
   });
 
   // ลากวางทั้งหน้า / ลงช่องวิชา

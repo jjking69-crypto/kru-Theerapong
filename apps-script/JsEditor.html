@@ -181,6 +181,7 @@
       '</span></div><span class="ed-dirty" id="edDirty"' + (ed.dirty ? '' : ' hidden') + '>⚠️ ยังไม่ได้บันทึก</span><span class="ed-draft" id="edDraft" hidden></span>' +
       '<div class="ed-acts"><button class="btn pri" data-ed="save" title="เก็บคะแนนที่กรอกเข้าระบบ (และอัปเดตไฟล์ Excel ของวิชานี้)">✏️ บันทึกในระบบ</button>' +
       '<button class="btn xl" data-ed="excel" title="โหลดไฟล์ Excel รูปแบบต้นฉบับที่มีข้อมูลที่กรอกแล้ว"><span class="xl-ic" aria-hidden="true">X</span>ดาวน์โหลด Excel (รูปแบบต้นฉบับ)</button>' +
+      (ctx.uploadInto ? '<button class="btn up-tb" data-ed="upload" title="ส่งไฟล์ Excel ที่กรอกในคอมเข้าระบบ ใช้แทนข้อมูลของวิชานี้">⇪ อัปโหลดไฟล์ Excel</button>' : '') +
       '<button class="btn" data-ed="close">✖ ปิด</button></div></div>';
     h += '<p class="ed-help">✏️ <b>บันทึกในระบบ</b> = เก็บคะแนนที่กรอก (ระบบเขียนลงไฟล์ Excel ของวิชานี้ให้ด้วย) · <b>ดาวน์โหลด Excel</b> = โหลดไฟล์ไปพิมพ์หรือกรอกต่อในคอม<br>🖱️ <b>ลากเมาส์คลุมหลายช่อง</b> แล้วพิมพ์ค่า + Enter (หรือกดปุ่มที่แถบด้านล่าง) = ใส่ทุกช่องที่เลือก · Delete = ล้าง</p>';
     if (ed.intent === 'excel') h += '<p class="note">ตรวจข้อมูล' + (isP5 ? 'วิชา รายชื่อ และตัวชี้วัด' : 'ห้อง รายชื่อ และรายวิชา') + ' แล้วกด <b>ดาวน์โหลด Excel</b> เพื่อนำไปกรอกในคอมพิวเตอร์ กรอกเสร็จแล้วอัปโหลดไฟล์กลับเข้าระบบได้เลย</p>';
@@ -334,6 +335,12 @@
     return res;
   }
   var ACTIONS = {
+    // อัปโหลดไฟล์ Excel ของวิชา/ห้องนี้ (ใช้แทนข้อมูลเดิม) แล้วเปิดหน้ากรอกใหม่ด้วยข้อมูลจากไฟล์
+    upload: function () {
+      if (ed.dirty && !confirm('มีข้อมูลที่กรอกแต่ยังไม่ได้บันทึก\nถ้าอัปโหลดไฟล์ ข้อมูลในไฟล์จะใช้แทนข้อมูลที่กรอกไว้\n\nกด ตกลง = เลือกไฟล์ที่จะอัปโหลด\nกด ยกเลิก = กลับไปกรอกต่อ (แล้วกด "บันทึกในระบบ" ก่อน)')) return;
+      var slot = ed.kind === 'pp6' ? 'pp6' : (ed.slot || (ctx.slotOf ? ctx.slotOf(ed.data.meta) : null));
+      ctx.uploadInto(ed.kind, slot, ed.cls);
+    },
     // ไปขั้นแรกที่ยังกรอกไม่ครบ แล้วเลือกช่องว่างช่องแรก
     gomiss: function () {
       var cp = M().completeness(ed.kind, ed.data), sec = SECTIONS[ed.kind].filter(function (x) { return cp.bySec[x[0]]; })[0];
