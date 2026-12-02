@@ -500,7 +500,7 @@
         return { label: i.code || ('#' + i.idx), sub: '/' + (i.max == null ? '?' : i.max), group: 'ภาคเรียนที่ ' + (i.term || 1), type: 'num', w: 54, max: i.max, min: 0, req: needT(i.term || 1),
           get: function (s) { return s.scores[i.idx]; }, set: function (s, v) { if (v == null) delete s.scores[i.idx]; else s.scores[i.idx] = v; if (s.result) s.result.collectManual = false; } };
       }));
-      cols.push({ label: 'ปลายภาค', sub: '/' + mx.final, group: 'สรุป', type: 'num', w: 64, max: mx.final, min: 0, req: needT(2), get: function (s) { return s.result.final; }, set: function (s, v) { s.result.final = v; } });
+      cols.push({ label: 'คะแนนสอบ', sub: '/' + mx.final, group: 'สรุป', type: 'num', w: 64, max: mx.final, min: 0, req: true, get: function (s) { return s.result.final; }, set: function (s, v) { s.result.final = v; } });
       cols.push({ label: 'ร/มส', group: 'สรุป', type: 'select', options: ['', 'ร', 'มส'], w: 56, get: function (s) { return s.result.rms; }, set: function (s, v) { s.result.rms = v; } });
       cols.push({ label: 'รวมตัวชี้วัด', sub: '/' + (mx.indTotal || 0), group: 'สรุป', type: 'ro', w: 64, get: function (s) { return s.result.indTotal; } });
       cols.push({ label: 'คะแนนเก็บ', sub: '/' + mx.collect + ' (กรอกได้)', group: 'สรุป', type: 'num', w: 70, max: mx.collect, min: 0, rerender: true, live: true, cls: 'g-collect',
@@ -756,7 +756,7 @@
       d.students.forEach(function (s) {
         (d.indicators || []).forEach(function (i) { chk('scores', s, 'ตัวชี้วัด ' + (i.code || '#' + i.idx), (s.scores || {})[i.idx], i.max); });
         var r = s.result || {};
-        chk('scores', s, 'ปลายภาค', r.final, mx.final);
+        chk('scores', s, 'คะแนนสอบ', r.final, mx.final);
         chk('scores', s, 'คะแนนเก็บ', r.collect, mx.collect);
         (d.characteristicItems || []).forEach(function (it) { chk('char', s, 'คุณลักษณะข้อ ' + it.no, ((s.characteristics || {}).items || {})[it.no], it.max); });
       });
