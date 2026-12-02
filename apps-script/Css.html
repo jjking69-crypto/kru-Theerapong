@@ -911,6 +911,14 @@ body.editing .help-fab, .g-selbar ~ .help-fab { bottom: 18px; }
 .bk-hero { font-size: 20px; text-align: center; background: #f0fdf4; border-radius: 12px; padding: 12px; margin-bottom: 8px; }
 .bk-list { display: grid; gap: 6px; margin: 10px 0; max-height: 46vh; overflow: auto; }
 
+/* โลโก้โรงเรียนใหญ่ขึ้น */
+.sn-head { flex-direction: column; text-align: center; gap: 8px; padding: 8px 6px 14px; }
+.sn-head img { width: 104px; height: 104px; filter: drop-shadow(0 6px 14px #0006); }
+.sn-head .sn-logo { font-size: 64px; }
+.sn-head b { font-size: 17px; } .sn-head small { font-size: 14px; }
+.top-logo { width: 84px; height: 84px; }
+@media (max-width: 700px) { .top-logo { width: 60px; height: 60px; } }
+
 /* ---------- แผงควบคุมใบรายงาน ---------- */
 .rc-panel { padding: 14px 16px; margin-bottom: 14px; }
 .rc-panel h3 { margin: 0 0 10px; font-size: 16px; }
@@ -1440,6 +1448,11 @@ body.pub-has-result.pv2 .pv-burger { flex: none; }
 .v2-stat.res .s { white-space: nowrap; }
 @media (max-width: 640px) { body.pub-has-result.pv2 .pv-tname b { font-size: 17px; } body.pub-has-result.pv2 .pub-login-btn { padding: 7px 10px; font-size: 13px; } .v2-stat.res .v { font-size: 21px; } }
 @media (max-width: 640px) { .v2-stat.res { grid-column: 1 / -1; flex-direction: row; align-items: center; } }
+
+/* โลโก้โรงเรียนใหญ่ขึ้น */
+.pv-logo { width: 128px; height: 128px; }
+.pub-logo { width: 120px; height: 120px; }
+@media (max-width: 700px) { .pv-logo { width: 100px; height: 100px; } }
 
 [hidden]{display:none!important}
 </style>

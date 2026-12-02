@@ -909,3 +909,11 @@ body.editing .help-fab, .g-selbar ~ .help-fab { bottom: 18px; }
 .bk-note .btn { margin-left: auto; }
 .bk-hero { font-size: 20px; text-align: center; background: #f0fdf4; border-radius: 12px; padding: 12px; margin-bottom: 8px; }
 .bk-list { display: grid; gap: 6px; margin: 10px 0; max-height: 46vh; overflow: auto; }
+
+/* โลโก้โรงเรียนใหญ่ขึ้น */
+.sn-head { flex-direction: column; text-align: center; gap: 8px; padding: 8px 6px 14px; }
+.sn-head img { width: 104px; height: 104px; filter: drop-shadow(0 6px 14px #0006); }
+.sn-head .sn-logo { font-size: 64px; }
+.sn-head b { font-size: 17px; } .sn-head small { font-size: 14px; }
+.top-logo { width: 84px; height: 84px; }
+@media (max-width: 700px) { .top-logo { width: 60px; height: 60px; } }
