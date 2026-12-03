@@ -952,3 +952,19 @@ a.adm-open { display: block; text-decoration: underline; font-weight: 700; curso
 .btn.cf-go:hover { background: #15803d; }
 .cf-ok { display: inline-flex; align-items: center; gap: 4px; background: #dcfce7; color: #166534; border-radius: 999px; padding: 4px 12px; font-weight: 700; font-size: 14px; }
 .btn.cf-undo { font-size: 13px; padding: 4px 10px; }
+
+/* แถบขั้นตอนการกรอก (ข้อมูลวิชา → กิจกรรม) ให้เด่น */
+.ed-steps { position: sticky; top: 0; z-index: 30; background: linear-gradient(135deg, #1e3a8a, #2563eb); border-radius: 18px; padding: 10px 10px 12px; gap: 8px; margin-bottom: 12px; box-shadow: 0 10px 24px -12px #1e3a8a; }
+.ed-steps::before { content: "ขั้นตอนการกรอก ›"; flex: none; align-self: center; color: #fde68a; font: 700 14px "Prompt", sans-serif; padding: 0 4px 0 6px; white-space: nowrap; }
+.ed-steps button { background: #fff; border: 2px solid transparent; color: #1e3a8a; font: 700 16px "Sarabun", sans-serif; padding: 9px 18px 9px 9px; box-shadow: 0 3px 8px -4px #0006; transition: transform .1s, box-shadow .1s; }
+.ed-steps button:hover { transform: translateY(-2px); box-shadow: 0 8px 14px -6px #0008; }
+.ed-steps button i { width: 28px; height: 28px; font-size: 14px; background: #dbeafe; border: 0; color: #1e3a8a; }
+.ed-steps button.on { background: #facc15; border-color: #fde68a; color: #1e293b; box-shadow: 0 0 0 3px #fde68a99, 0 8px 16px -6px #0009; transform: translateY(-2px); }
+.ed-steps button.on i { background: #1e3a8a; color: #fff; }
+.ed-steps button.miss { border-color: #fca5a5; }
+.ed-steps button.miss:not(.on) { background: #fff1f2; }
+.ed-steps .st-miss { font-size: 13px; padding: 2px 8px; }
+@media (max-width: 640px) { .ed-steps::before { display: none; } .ed-steps button { font-size: 15px; padding: 8px 14px 8px 8px; } }
+.ed-steps { flex-wrap: wrap; overflow: visible; }
+@media (max-width: 640px) { .ed-steps { flex-wrap: nowrap; overflow-x: auto; } }
+.ed-steps { position: static; }
