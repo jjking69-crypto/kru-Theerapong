@@ -432,3 +432,8 @@ body.pub-has-result.pv2 .pv-burger { flex: none; }
 .pv-logo { width: 128px; height: 128px; }
 .pub-logo { width: 120px; height: 120px; }
 @media (max-width: 700px) { .pv-logo { width: 100px; height: 100px; } }
+
+/* วิชาที่ครูยังไม่ยืนยันประกาศคะแนน */
+.pub-pend { display: inline-block; background: #fef3c7; color: #92400e; border-radius: 999px; padding: 2px 10px; font-size: 13px; font-weight: 700; }
+.v2-sub.pend, .pub-sc.pend { opacity: .75; background: #fffbeb; }
+tr.pend td { background: #fffbeb; }

@@ -20,10 +20,33 @@ function saveIndex_(idx) {
 }
 
 /** เผยแพร่ข้อมูลผลการเรียนของหนึ่งห้อง (pubJson = ผลรายคนที่หน้าเว็บรวบรวมแล้ว) */
-function api_publish(pin, key, pubJson) {
-  if (checkPin_(pin) !== 'admin') throw new Error('การอัปเดตหน้าประกาศผลทำได้ที่ระบบแอดมิน');
+/** ครูยืนยันประกาศคะแนนวิชานี้ของภาคเรียน term (1/2) · on=false ยกเลิก */
+function api_confirm(pin, key, term, on) {
+  need_(pin, 'allowEdit');
   return withLock_(function () {
-    var pub = JSON.parse(pubJson);
+    var e = getEntry_(key);
+    if (!e) throw new Error('ไม่พบข้อมูลวิชานี้ในระบบ');
+    needScope_(pin, 'allowEdit', e.level, e.room, e.slot);
+    var t = 't' + (+term === 2 ? 2 : 1);
+    e.settings = e.settings || {}; e.settings.confirm = e.settings.confirm || {};
+    if (on) e.settings.confirm[t] = { at: Date.now(), by: whoOf_(pin) }; else delete e.settings.confirm[t];
+    putEntry_(e);
+    logAct_(pin, (on ? 'ยืนยันประกาศคะแนน ภาค ' : 'ยกเลิกประกาศคะแนน ภาค ') + t.slice(1), key);
+    return e.settings;
+  });
+}
+function api_publish(pin, key, pubJson) {
+  var role = checkPin_(pin), kp = String(key || '').split('|');
+  if (role === 'director') throw new Error('ผู้อำนวยการดูข้อมูลได้อย่างเดียว');
+  // ครูรายบุคคล: อัปเดตได้เฉพาะห้องที่ตัวเองสอน/เป็นครูประจำชั้น (ตอนกดยืนยันประกาศคะแนน)
+  if (role === 'kru') {
+    var k = kruOf_(pin), c = kp[1] + '/' + kp[2];
+    var mine = (k.pp6 || []).indexOf(c) >= 0 || (k.subs || []).some(function (x) { return x.indexOf(c + '|') === 0; });
+    if (!mine) throw new Error('ห้องนี้ไม่อยู่ในรายการที่คุณสอน');
+  }
+  return withLock_(function () {
+    var pub = JSON.parse(pubJson || '{}');
+    if (!pub || !Array.isArray(pub.students) || pub.key && pub.key !== key) throw new Error('ข้อมูลประกาศผลไม่ถูกต้อง');
     if (pub.logo) {
       if (!props_().getProperty('PUB_LOGO_ID')) props_().setProperty('PUB_LOGO_ID', writeText_(pubFolder_(), 'logo.txt', null, pub.logo));
       delete pub.logo;

@@ -29,6 +29,20 @@
     // เลขบัตร 4 ตัวท้ายจากทะเบียนรายชื่อ (ใช้ยืนยันตัวตนผู้ปกครอง)
     var reg = c.rosterById ? c.rosterById() : {};
     order.forEach(function (k) { if (!map[k].nid4 && reg[k] && reg[k].s.nid4) map[k].nid4 = reg[k].s.nid4; });
+    // ปีปัจจุบัน: แสดงคะแนนเฉพาะวิชาที่ครูกด "ยืนยันประกาศคะแนน" ของภาคนั้นแล้ว · วิชาอื่นขึ้นว่า "รอประกาศ"
+    // (ปีเก่า / วิชาที่ไม่มีไฟล์ ปพ.5 ในระบบ แสดงตามปกติ)
+    var gate = c.curYear && +cls.year >= +c.curYear();
+    var pend = { 1: {}, 2: {} };
+    if (gate) recs.forEach(function (r) {
+      var cf = r.settings && r.settings.confirm || {}, code = r.data.meta.code;
+      if (!cf.t1) pend[1][code] = 1;
+      if (!cf.t2) pend[2][code] = 1;
+    });
+    function hold(list, t, keys) {
+      var any = false;
+      list.forEach(function (x) { if (pend[t][x.code]) { any = true; x.pending = true; keys.forEach(function (k) { x[k] = null; }); } });
+      return any;
+    }
     var meta = p6 ? p6.data.meta : null;
     var className = meta ? meta.className : M().stageName((recs[0] && recs[0].data.meta.stage) || 'ป', cls.level) + '/' + cls.room;
     var school = schoolName((meta && meta.school) || (recs[0] && recs[0].data.meta.school) || '');
@@ -40,6 +54,7 @@
         var b = s.id && map[String(s.id).trim()];
         if (!b) return;
         var subs = p6.data.subjects.map(function (sub) { var x = s.t1[sub.code] || {}; return { code: sub.code, name: sub.name, collect: num(x.collect), exam: num(x.exam), total: num(x.total) }; });
+        hold(subs, 1, ['collect', 'exam', 'total']);
         if (!subs.some(function (x) { return x.total != null || x.collect != null || x.exam != null; })) return;
         var a = (s.attendance && s.attendance.t1) || {};
         b.mid = { source: 'pp6', max: max, subjects: subs, attendance: { total: num(a.total), present: num(a.present), pct: a.total ? r2(a.present / a.total * 100) : null } };
@@ -54,7 +69,8 @@
           subs.push({ code: r.data.meta.code, name: r.data.meta.subject, collect: t1 ? t1.collect : null, exam: t1 ? t1.exam : null, total: t1 ? t1.total : null });
           if (!att && s && s.attendance && s.attendance.t1 && s.attendance.t1.pct != null) att = { pct: s.attendance.t1.pct };
         });
-        if (subs.length) b.mid = { source: 'pp6', max: 50, subjects: subs, attendance: att, partial: subs.some(function (x) { return x.total == null; }) };
+        hold(subs, 1, ['collect', 'exam', 'total']);
+        if (subs.length && subs.some(function (x) { return !x.pending; })) b.mid = { source: 'pp6', max: 50, subjects: subs, attendance: att, partial: subs.some(function (x) { return x.total == null && !x.pending; }) };
       });
     }
 
@@ -75,6 +91,8 @@
           acts: x.acts, promote: complete ? x.promote : null, grad: meta.level === 6, partial: !complete
         };
         if (!complete) b.final.subjects.forEach(function (r, i) { if (x.rows[i].basis === 'term1') r.grade = null; });
+        if (hold(b.final.subjects, 2, ['t1', 't2', 'total', 'grade'])) { b.final.gpa = null; b.final.pct = null; b.final.promote = null; b.final.partial = true; }
+        if (!b.final.subjects.some(function (r) { return !r.pending; })) b.final = null;
       });
     } else if (!p6 && recs.length) {
       order.forEach(function (k) {
@@ -89,9 +107,11 @@
           if (s && s.attendance && s.attendance.year && s.attendance.year.pct != null) attS.push(s.attendance.year.pct);
         });
         if (!rows.length || !rows.some(function (r) { return r.exam != null || r.grade != null; })) return;
+        if (hold(rows, 2, ['collect', 'exam', 'total', 'grade'])) ok = false;
+        if (!rows.some(function (r) { return !r.pending; })) return;
         var cr = 0, gp = 0, pp = 0;
-        rows.forEach(function (r) { if (typeof r.grade === 'number' && r.credit) { cr += r.credit; gp += r.grade * r.credit; pp += (r.total || 0) * r.credit; } });
         var allPass = rows.every(function (r) { return typeof r.grade === 'number' && r.grade >= 1; });
+        rows.forEach(function (r) { if (typeof r.grade === 'number' && r.credit) { cr += r.credit; gp += r.grade * r.credit; pp += (r.total || 0) * r.credit; } });
         b.final = { subjects: rows, gpa: ok && cr ? r2(gp / cr) : null, pct: ok && cr ? r2(pp / cr) : null, credits: cr, attPct: attS.length ? r2(attS.reduce(function (a, v) { return a + v; }, 0) / attS.length) : null, promote: ok ? (allPass ? true : false) : null, grad: cls.level === 6, partial: !ok };
       });
     }

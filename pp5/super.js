@@ -244,7 +244,7 @@
   // อัปเดตหน้าประกาศผลของห้อง (ปพ.5 ทุกวิชา + ปพ.6) → จำนวนนักเรียนที่ค้นหาได้
   async function publishCls(year, level, room) {
     var all = S.entries.filter(function (e) { return e.year === year && e.level === level && e.room === room; })
-      .map(function (e) { return { key: e.key, slot: e.slot, year: e.year, level: e.level, room: e.room }; });
+      .map(function (e) { return { key: e.key, slot: e.slot, year: e.year, level: e.level, room: e.room, settings: e.settings || null }; });
     if (!all.length) return 0;
     await DB.ensureData(all);
     all = all.filter(function (x) { return x.data; });
@@ -322,7 +322,7 @@
     var p5 = all.filter(function (x) { return x.slot !== 'pp6'; }), p6 = all.filter(function (x) { return x.slot === 'pp6'; })[0] || null;
     if (p6 && p6.data && window.PP5Model && PP5Model.syncPP6) PP5Model.syncPP6(p6.data, p5.filter(function (x) { return x.data; }).map(function (x) { return x.data; }));   // คะแนนรายวิชาล่าสุดจาก ปพ.5
     var rc = { esc: esc, toast: toast, classRecords: function () { return p5; }, pp6Record: function () { return p6; }, brand: function () { return null; }, sig: function () { return null; } };
-    return { esc: esc, toast: toast, store: function () { return DB; }, classInfo: function () { return cls; }, classRecords: function () { return p5; }, pp6Record: function () { return p6; },
+    return { esc: esc, toast: toast, store: function () { return DB; }, classInfo: function () { return cls; }, curYear: function () { return DB.curYear; }, classRecords: function () { return p5; }, pp6Record: function () { return p6; },
       className: function () { return 'ป.' + cls.level + '/' + cls.room; }, reportCtx: rc,
       rosterById: function () { return S.roster && S.roster.data && window.PP5Roster ? PP5Roster.byId(S.roster.data) : {}; },   // เลขบัตร 4 ตัวท้ายจากทะเบียน (ยืนยันตัวตนผู้ปกครอง)
       classRoster: function () { var c = S.roster && S.roster.data && window.PP5Roster ? PP5Roster.findClass(S.roster.data, cls.year, 'ป', cls.level, cls.room) : null; return c ? c.students : null; } };
@@ -353,7 +353,7 @@
         S.entries = S.entries.filter(function (e) { return e.key !== key; }).concat([saved || rec]);
         row.msg = 'กำลังขึ้นหน้าประกาศผล...'; render();
         // รวมทุกไฟล์ของห้องนี้ (ปพ.5 ทุกวิชา + ปพ.6) แล้วประกาศผลของห้อง
-        var cls = S.entries.filter(function (e) { return e.year === m.year && e.level === m.level && e.room === m.room && e.key !== key; }).map(function (e) { return { key: e.key, slot: e.slot, year: e.year, level: e.level, room: e.room }; });
+        var cls = S.entries.filter(function (e) { return e.year === m.year && e.level === m.level && e.room === m.room && e.key !== key; }).map(function (e) { return { key: e.key, slot: e.slot, year: e.year, level: e.level, room: e.room, settings: e.settings || null }; });
         if (cls.length) await DB.ensureData(cls);
         cls.push(rec);
         rosterFix(cls, rec);

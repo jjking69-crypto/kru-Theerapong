@@ -32,6 +32,7 @@
   function short(n) { return String(n || '').replace('สังคมศึกษา ศาสนา และวัฒนธรรม', 'สังคมศึกษาฯ').replace('วิทยาศาสตร์และเทคโนโลยี', 'วิทยาศาสตร์ฯ').replace('ภาษาอังกฤษพื้นฐาน', 'ภาษาอังกฤษ').replace('สุขศึกษาและพลศึกษา', 'สุขศึกษาฯ'); }
   function midGrid(mid) {
     return '<div class="pub-sgrid">' + mid.subjects.map(function (s) {
+      if (s.pending) return '<div class="pub-sc pend"><div class="pub-sc-n" title="' + esc(s.name) + '">' + esc(short(s.name)) + '</div>' + '<span class="pub-pend">⏳ รอครูประกาศ</span>' + '</div>';
       var tot = s.total != null ? s.total : (s.collect != null || s.exam != null ? (s.collect || 0) + (s.exam || 0) : null);
       return '<div class="pub-sc"><div class="pub-sc-n" title="' + esc(s.name) + '">' + esc(short(s.name)) + '</div>' +
         '<div class="pub-sc-v">' + d(tot) + '<small>/' + mid.max + '</small></div>' + (lv50(tot, mid.max) || '<span class="pub-lv">–</span>') +
@@ -40,6 +41,7 @@
   }
   function finalGrid(f) {
     return '<div class="pub-sgrid">' + f.subjects.map(function (s) {
+      if (s.pending) return '<div class="pub-sc pend"><div class="pub-sc-n" title="' + esc(s.name) + '">' + esc(short(s.name)) + '</div>' + '<span class="pub-pend">⏳ รอครูประกาศ</span>' + '</div>';
       return '<div class="pub-sc' + (s.basic === false ? ' extra' : '') + '"><div class="pub-sc-n" title="' + esc(s.name) + '">' + esc(short(s.name)) + '</div>' +
         '<div class="pub-sc-g">' + gradeChip(s.grade) + '</div>' +
         '<div class="pub-sc-s">' + (s.total != null ? 'รวม ' + d(s.total) + '/100' : 'รวม –') + (s.credit ? ' · ' + d(s.credit, 1) + ' นก.' : '') + '</div></div>';
@@ -60,8 +62,13 @@
       stat('att', '🏆', 'เวลาเรียน', f.attPct == null ? d(null) : d(f.attPct, 1) + '<small>%</small>', '<div class="s">' + (f.attPct == null ? '' : f.attPct >= 80 ? 'ผ่านเกณฑ์ 80%' : 'ไม่ถึงเกณฑ์ 80%') + '</div>' + bar(f.attPct, 'p')) +
       stat('res ' + (f.promote === true ? 'ok' : f.promote === false ? 'bad' : ''), f.promote === false ? '✖' : '✔', 'ผลการตัดสิน', esc(pr), f.promote === true ? '<div class="s"><span class="v2-ck">✔</span> ผ่านเกณฑ์ทุกด้าน</div>' : '') + '</div>';
   }
+  function pendCard(s) {
+    return '<div class="v2-sub pend"><span class="v2-ic" aria-hidden="true">' + icon(s.name) + '</span><div class="v2-sb"><div class="v2-sn" title="' + esc(s.name) + '">' + esc(short(s.name)) + '</div>' +
+      '<div class="v2-g g-n">⏳ รอครูประกาศ</div><div class="v2-cr">ครูประจำวิชายังไม่ยืนยันคะแนน</div></div></div>';
+  }
   function finalCards(f) {
     return '<div class="v2-subs">' + f.subjects.map(function (s) {
+      if (s.pending) return pendCard(s);
       var has = s.grade != null && s.grade !== '';
       return '<div class="v2-sub' + (s.basic === false ? ' extra' : '') + '"><span class="v2-ic" aria-hidden="true">' + icon(s.name) + '</span><div class="v2-sb">' +
         '<div class="v2-sn" title="' + esc(s.name) + '">' + esc(short(s.name)) + '</div>' +
@@ -80,6 +87,7 @@
   }
   function midCards(mid) {
     return '<div class="v2-subs">' + mid.subjects.map(function (s) {
+      if (s.pending) return pendCard(s);
       var tot = s.total != null ? s.total : (s.collect != null || s.exam != null ? (s.collect || 0) + (s.exam || 0) : null);
       var p = tot == null ? null : tot / mid.max * 100, c = p == null ? 'n' : p >= 80 ? 'a' : p >= 60 ? 'b' : 'c';
       return '<div class="v2-sub"><span class="v2-ic" aria-hidden="true">' + icon(s.name) + '</span><div class="v2-sb">' +
@@ -96,6 +104,7 @@
   function midView(mid) {
     if (!mid) return '<div class="pub-empty"><div class="ic">🕒</div><b>ยังไม่ประกาศผลกลางปี</b>กรุณาติดตามประกาศจากโรงเรียน</div>';
     var h = mid.partial ? '<p class="pub-note">บางวิชาครูยังกรอกคะแนนไม่ครบ (แสดงเป็น –)</p>' : '';
+    if (mid.subjects.some(function (s) { return s.pending; })) h += '<p class="pub-note">⏳ บางวิชาครูยังไม่ยืนยันประกาศคะแนน จะแสดงเมื่อครูประจำวิชากดยืนยัน</p>';
     var tot = 0, max = 0;
     if (mid.source === 'pp6' && VIEW === 'grid') {
       return h + midStats(mid) + secBar('รายงานผลการเรียนรายวิชา · ภาคเรียนที่ 1', thDate(midView.date)) + midCards(mid) +
@@ -110,6 +119,7 @@
       if (VIEW === 'grid') h += midGrid(mid);
       else h += '<div class="pub-tbl-wrap"><table class="pub-tbl"><thead><tr><th class="l">รายวิชา</th><th>คะแนนเก็บ</th><th>คะแนนสอบ</th><th>รวม<small>เต็ม ' + mid.max + '</small></th><th>ผลการเรียน</th></tr></thead><tbody>' +
         mid.subjects.map(function (s) {
+          if (s.pending) return '<tr class="pend"><td class="l"><b>' + esc(s.name) + '</b><small>' + esc(s.code) + '</small></td><td colspan="4">' + '<span class="pub-pend">⏳ รอครูประกาศ</span>' + '</td></tr>';
           var tot = s.total != null ? s.total : (s.collect != null || s.exam != null ? (s.collect || 0) + (s.exam || 0) : null);
           return '<tr><td class="l"><b>' + esc(s.name) + '</b><small>' + esc(s.code) + '</small></td><td data-l="คะแนนเก็บ">' + d(s.collect) + '</td><td data-l="คะแนนสอบ">' + d(s.exam) + '</td>' +
             '<td class="pub-strong" data-l="รวม (เต็ม ' + mid.max + ')">' + d(tot) + pctBar(tot == null ? null : tot / mid.max * 100) + '</td><td data-l="ผลการเรียน">' + (lv50(tot, mid.max) || d(null)) + '</td></tr>';
@@ -163,6 +173,7 @@
       if (!rows.length) return;
       h += '<tr class="pub-grp"><td colspan="' + ncol + '">' + g[0] + '</td></tr>';
       rows.forEach(function (s) {
+        if (s.pending) { h += '<tr class="pend"><td class="l"><b>' + esc(s.name) + '</b><small>' + esc(s.code) + '</small></td><td data-l="หน่วยกิต">' + d(s.credit, 1) + '</td><td colspan="' + (ncol - 2) + '">' + '<span class="pub-pend">⏳ รอครูประกาศ</span>' + '</td></tr>'; return; }
         h += '<tr><td class="l"><b>' + esc(s.name) + '</b><small>' + esc(s.code) + '</small></td><td data-l="หน่วยกิต">' + d(s.credit, 1) + '</td>' +
           (showTerms ? '<td class="pub-term" data-l="ภาค 1">' + d(s.t1) + '</td><td class="pub-term" data-l="ภาค 2">' + d(s.t2) + '</td>' : '') + (showCE ? '<td class="pub-term" data-l="คะแนนเก็บ">' + d(s.collect) + '</td><td class="pub-term" data-l="คะแนนสอบ">' + d(s.exam) + '</td>' : '') + '<td class="pub-strong" data-l="รวม (เต็ม 100)">' + d(s.total) + '</td><td data-l="เกรด">' + gradeChip(s.grade) + '</td></tr>';
       });

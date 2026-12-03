@@ -754,6 +754,7 @@
     var subj = function () { return rs.filter(function (r) { return r.slot !== 'pp6'; }); };
     return {
       esc: esc, toast: toast, setBusy: setBusy, rerender: function () { render(); }, store: function () { return DB === LocalDB ? null : DB; },
+      curYear: function () { return DB === LocalDB ? null : curYear(); },
       classInfo: function () { return cls; }, classRecords: subj,
       pp6Record: function () { return virtualPP6(cls, rs); },
       className: function () { return 'ป.' + cls.level + '/' + cls.room; },
@@ -938,6 +939,7 @@
     if (saved && typeof saved === 'object') Object.assign(rec, saved);
     records = records.filter(function (r) { return r.key !== key; }).concat([rec]);
     if (oldKey && oldKey !== key) { await DB.del(oldKey); records = records.filter(function (r) { return r.key !== oldKey; }); }
+    autoRepublish({ year: meta.year, level: meta.level, room: meta.room });
     afterChange({ year: meta.year, level: meta.level, room: meta.room });
     return rec;
   }
@@ -1342,6 +1344,7 @@
         '<button class="btn" data-act="download" data-key="' + esc(rec.key) + '">⬇ ดาวน์โหลด Excel</button>' +
         (readOnly() ? '' : '<button class="btn" data-act="replace" data-slot="' + esc(slot) + '">⇪ อัปโหลดไฟล์ใหม่ทับ</button>' +
           (DB.versions ? '<button class="btn" data-act="hist" data-key="' + esc(rec.key) + '" title="ย้อนกลับไปใช้ข้อมูลที่บันทึกไว้ก่อนหน้า">🕘 ฉบับก่อนหน้า</button>' : '') +
+          confirmBtn(rec, function (a) { return 'data-act="' + a + '" data-key="' + esc(rec.key) + '"'; }) +
           '<button class="btn danger" data-act="delete" data-key="' + esc(rec.key) + '">🗑 ลบวิชานี้</button>') +
         '</div></div>';
     });
@@ -1584,12 +1587,59 @@
       '<span class="miss-d">' + c.items.filter(function (x) { return x.missing; }).map(function (x) { return esc(x.label) + ' <b>' + x.missing + '</b>'; }).join(' · ') + '</span>';
   }
   // ปุ่มทั้งหมดของวิชา (แสดงครบ ไม่ต้องเข้าไปในห้อง)
+  // ---------- ครูยืนยันประกาศคะแนน (รายวิชา · รายภาค) → ขึ้นหน้าประกาศผลทันที ----------
+  function confTerm(rec) { return PP5Model.activeTerm(rec.year); }
+  function isConfirmed(rec, t) { return !!(rec && rec.settings && rec.settings.confirm && rec.settings.confirm['t' + (t || confTerm(rec))]); }
+  function confirmBtn(rec, attr) {
+    if (!DB.confirmPub || !rec || rec.slot === 'pp6' || readOnly() || rec.year < curYear()) return '';
+    var t = confTerm(rec);
+    if (isConfirmed(rec, t)) {
+      var cf = rec.settings.confirm['t' + t];
+      return '<span class="cf-ok" title="ยืนยันเมื่อ ' + esc(fmtWhen(cf.at)) + (cf.by ? ' โดย ' + esc(cf.by) : '') + '">📢 ประกาศแล้ว ภาค ' + t + '</span><button class="btn cf-undo" ' + attr('unconfirm') + '>ยกเลิกประกาศ</button>';
+    }
+    if (!recComplete(rec, 'pp5')) return '';
+    return '<button class="btn cf-go" ' + attr('confirm') + '>📢 ยืนยันประกาศคะแนน ภาค ' + t + '</button>';
+  }
+  // บันทึกวิชา/ปพ.6 ของห้องที่มีวิชาประกาศแล้ว → อัปเดตหน้าประกาศผลของห้องนั้นให้อัตโนมัติ
+  var repubT = {};
+  function autoRepublish(cls) {
+    if (!DB.confirmPub || DB.role === 'director' || +cls.year < curYear()) return;
+    if (!recsOf(cls).some(function (r) { return r.slot !== 'pp6' && (isConfirmed(r, 1) || isConfirmed(r, 2)); })) return;
+    var k = classKey(cls.year, cls.level, cls.room);
+    clearTimeout(repubT[k]);
+    repubT[k] = setTimeout(async function () {
+      try {
+        var need = recsOf(cls).filter(function (r) { return !r.data; });
+        if (need.length) await DB.ensureData(need);
+        var pub = PP5Publish.compileClass(ctxFor(cls));
+        if (pub.students.length) await DB.publish(pub.key, pub);
+      } catch (e) { console.warn('republish', e); }
+    }, 2500);
+  }
+  async function confirmPub(rec, on) {
+    var t = confTerm(rec), name = (rec.data && rec.data.meta.subject) || '', where = 'ป.' + rec.level + '/' + rec.room;
+    if (on && !recComplete(rec, 'pp5')) { toast('วิชานี้ยังกรอกไม่ครบของภาค ' + t + ' — กรอกให้ครบก่อนจึงยืนยันประกาศได้', 'err'); return; }
+    if (!confirm(on ? '📢 ยืนยันประกาศคะแนน\n\nวิชา ' + name + ' ' + where + ' ภาคเรียนที่ ' + t + '\nผู้ปกครองจะเห็นคะแนนวิชานี้ในหน้าประกาศผลทันที\n\nกด ตกลง = ประกาศ'
+      : 'ยกเลิกประกาศคะแนนวิชา ' + name + ' ' + where + ' ภาค ' + t + ' ?\nหน้าประกาศผลจะขึ้นว่า "รอครูประกาศ" แทนคะแนนวิชานี้')) return;
+    var cls = { year: rec.year, level: rec.level, room: rec.room };
+    try {
+      setBusy(on ? 'กำลังประกาศคะแนน ' + name + ' ' + where + '...' : 'กำลังยกเลิกประกาศ...');
+      rec.settings = await DB.confirmPub(rec.key, t, on);
+      var need = recsOf(cls).filter(function (r) { return !r.data; });
+      if (need.length) await DB.ensureData(need);
+      var c = ctxFor(cls), pub = PP5Publish.compileClass(c);
+      if (pub.students.length) await DB.publish(pub.key, pub);
+      toast(on ? '📢 ประกาศคะแนน ' + name + ' ' + where + ' ภาค ' + t + ' แล้ว · ผู้ปกครองดูได้ทันที' : 'ยกเลิกประกาศแล้ว · หน้าประกาศผลขึ้นว่า "รอครูประกาศ"', 'ok');
+    } catch (e) { console.error(e); toast((on ? 'ประกาศไม่สำเร็จ: ' : 'ยกเลิกไม่สำเร็จ: ') + (e && e.message ? e.message : e), 'err'); }
+    finally { setBusy(''); render(); }
+  }
   function mineBtns(rec, c, slot) {
     var f = DB.flags || {}, adm = DB.role === 'admin', canUp = adm || f.allowUpload !== false, canEdit = adm || f.allowEdit !== false;
     var b = function (act, label, cls) { return '<button class="btn' + (cls ? ' ' + cls : '') + '" data-mine="' + act + '" data-cls="' + c + '" data-slot="' + slot + '"' + (rec ? ' data-key="' + esc(rec.key) + '"' : '') + '>' + label + '</button>'; };
     if (!rec) return (canEdit ? b('online', '✏️ กรอกคะแนน', 'pri') : '') + (canUp ? b('upload', '⇪ อัปโหลด Excel') : '') + b('template', '⬇ ดาวน์โหลดไฟล์ Excel เปล่า');
     return (canEdit ? b('edit', '✏️ กรอกคะแนน', 'pri') : '') + b('open', '👁 ดูคะแนน') + b('pdf', '📄 PDF ฉบับเต็ม') + (DB.xpdfStart ? b('pdfb', '🧾 PDF สรุปย่อ') : '') +
-      b('download', '⬇ ดาวน์โหลด Excel') + (canUp ? b('upload', '⇪ อัปโหลดไฟล์ใหม่ทับ') : '') + (DB.versions && canEdit ? b('hist', '🕘 ฉบับก่อนหน้า') : '') + (f.allowDelete !== false || adm ? b('delete', '🗑 ลบ', 'danger') : '');
+      b('download', '⬇ ดาวน์โหลด Excel') + (canUp ? b('upload', '⇪ อัปโหลดไฟล์ใหม่ทับ') : '') + (DB.versions && canEdit ? b('hist', '🕘 ฉบับก่อนหน้า') : '') +
+      confirmBtn(rec, function (a) { return 'data-mine="' + a + '" data-cls="' + c + '" data-slot="' + slot + '" data-key="' + esc(rec.key) + '"'; }) + (f.allowDelete !== false || adm ? b('delete', '🗑 ลบ', 'danger') : '');
   }
   // ---------- งานที่ต้องทำ (ครู): วิชา/ห้องที่ยังไม่เริ่ม หรือยังกรอกไม่ครบ ----------
   var SEC_TH = { pp5: { scores: 'คะแนน', att: 'เวลาเรียน', char: 'คุณลักษณะ', rtw: 'อ่านคิดเขียน', act: 'กิจกรรม' },
@@ -1761,6 +1811,11 @@
       var td = e.target.closest('[data-todo]');
       if (td) { if (td.dataset.todo === 'check') openReadiness(); else if (td.dataset.todo === 'backup') openBackup(false); else openTodo(td.dataset.todo); return; }
       var b = e.target.closest('[data-mine]'); if (!b) return;
+      if (b.dataset.mine === 'confirm' || b.dataset.mine === 'unconfirm') {   // อยู่หน้าเดิม (ไม่เปิดห้อง)
+        var rc = records.filter(function (r) { return r.key === b.dataset.key; })[0];
+        if (rc) confirmPub(rc, b.dataset.mine === 'confirm');
+        return;
+      }
       var p = b.dataset.cls.split('/'), act = b.dataset.mine;
       state.level = +p[0]; state.room = +p[1]; state.student = null;
       if (act === 'report') { state.tab = 'report'; render(); return; }
@@ -1779,6 +1834,7 @@
       else if (act === 'pdfb' && rec && rec.data) PP5Pdf.subject(rec, pdfCtx);
       else if (act === 'download' && rec) download(rec);
       else if (act === 'hist' && rec) openVersions(rec);
+      else if ((act === 'confirm' || act === 'unconfirm') && rec) confirmPub(rec, act === 'confirm');
       else if (act === 'delete' && rec) removeRecord(rec);
     };
   }
@@ -2156,6 +2212,7 @@
       else if (act === 'edit' && rec) PP5Editor.open({ kind: rec.slot === 'pp6' ? 'pp6' : 'pp5', key: rec.key }, editorCtx);
       else if (act === 'replace') pickFor(a.dataset.slot);
       else if (act === 'hist' && rec) openVersions(rec);
+      else if ((act === 'confirm' || act === 'unconfirm') && rec) confirmPub(rec, act === 'confirm');
       else if (act === 'download' && rec) download(rec);
       // รุ่น Apps Script: PDF รูปแบบไฟล์ Excel ต้นฉบับ (ทุกชีต) · รุ่นในเครื่อง: เล่มสรุป
       else if (act === 'pdf5' && rec) { if (rec.data) { if (DB.xpdfStart) PP5Pdf.excel(rec, pdfCtx); else PP5Pdf.subject(rec, pdfCtx); } }

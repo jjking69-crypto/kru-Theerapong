@@ -242,6 +242,7 @@
     xpdfCachePut: async function (key, stamp, blob, name) { return call('api_xpdfCachePut', [key, stamp, await blobToB64(blob), name]); },
     fontTTF: function () { return call('api_fontTTF'); },
     versions: function (key) { return call('api_versions', [key]); },
+    confirmPub: function (key, term, on) { return call('api_confirm', [key, term, !!on]); },
     restore: function (key, i) { return call('api_restore', [key, i]); },
     log: function (n) { return call('api_log', [n || 300]); },
     sheetXlsx: function (id) { return call('api_sheetXlsx', [id]).then(function (b64) { var bin = atob(b64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }); },
