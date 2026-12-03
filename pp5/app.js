@@ -2317,7 +2317,17 @@
     if (sl === 'pp6') { var cls = { year: yr, level: l, room: r }; return recComplete(virtualPP6(cls, recsOf(cls)), 'pp6'); }
     return recComplete(records.filter(function (x) { return x.year === yr && x.level === l && x.room === r && x.slot === sl; })[0], 'pp5');
   }
+  function pubDone(l, r, sl) {
+    var rec = records.filter(function (x) { return x.year === state.year && x.level === l && x.room === r && x.slot === sl; })[0];
+    return !!rec && isConfirmed(rec, PP5Model.activeTerm(state.year));
+  }
   function progress(kind) {
+    if (kind === 'pub') {   // ปพ.5 ที่ครูกดยืนยันประกาศคะแนนแล้ว (ภาคเรียนปัจจุบัน)
+      if (isKru()) { var ks = kruSubs().filter(function (x) { return !/\|\+$/.test(x); }); return [ks.filter(function (x) { var p = x.split('|'), c = p[0].split('/'); return pubDone(+c[0], +c[1], p[1]); }).length, ks.length]; }
+      var cl = allClasses(), cr = CORE.map(function (c) { return c.slot; }), m = 0;
+      cl.forEach(function (c) { var p = c.split('/'); cr.forEach(function (sl) { if (pubDone(+p[0], +p[1], sl)) m++; }); });
+      return [m, cl.length * cr.length];
+    }
     if (isKru()) {
       if (kind === 'pp5') { var ss = kruSubs().filter(function (x) { return !/\|\+$/.test(x); }); return [ss.filter(function (x) { var p = x.split('|'), c = p[0].split('/'); return slotDone(+c[0], +c[1], p[1]); }).length, ss.length]; }
       var hs = kruPP6(); return [hs.filter(function (c) { var p = c.split('/'); return slotDone(+p[0], +p[1], 'pp6'); }).length, hs.length];
@@ -2339,9 +2349,9 @@
       '<div class="sn-who">' + (adm ? '👑 แอดมิน' : dir ? '👔 ผู้อำนวยการ' : DB === LocalDB ? '💻 ใช้งานในเครื่อง' : kru ? '👤 ครู' + esc(String(DB.me && DB.me.name || '').replace(/^(นาย|นางสาว|นาง)/, '')) : '🏫 ระบบโรงเรียน') + '<span>ปี ' + esc(state.year || '') + ' · ' + esc(cls) + '</span></div>' +
       '<div class="sn-sec">เมนู</div>' +
       SIDE_TABS.filter(function (t) { return t[0] !== 'track' || adm || dir; }).map(function (t) {
-        var cnt = t[0] === 'subjects' ? progress('pp5') : t[0] === 'report' ? progress('pp6') : null;
+        var cnt = t[0] === 'subjects' ? progress('pp5') : t[0] === 'report' ? progress('pp6') : t[0] === 'publish' && DB.confirmPub ? progress('pub') : null;
         return '<button type="button" class="sn-i' + (state.tab === t[0] ? ' on' : '') + '" data-side="' + t[0] + '"><span>' + t[1] + '</span>' + t[2] +
-          (cnt && cnt[1] ? '<em class="sn-cnt' + (cnt[0] >= cnt[1] ? ' full' : '') + '" title="กรอกครบ (ภาคเรียนปัจจุบัน) ' + cnt[0] + ' จาก ' + cnt[1] + ' เล่ม">' + cnt[0] + '/' + cnt[1] + '</em>' : '') + '</button>';
+          (cnt && cnt[1] ? '<em class="sn-cnt' + (cnt[0] >= cnt[1] ? ' full' : '') + (t[0] === 'publish' ? ' pub' : '') + '" title="' + (t[0] === 'publish' ? 'ประกาศคะแนนแล้ว (ภาค ' + PP5Model.activeTerm(state.year) + ') ' : 'กรอกครบ (ภาคเรียนปัจจุบัน) ') + cnt[0] + ' จาก ' + cnt[1] + ' เล่ม">' + (t[0] === 'publish' ? '📢 ' : '') + cnt[0] + '/' + cnt[1] + '</em>' : '') + '</button>';
       }).join('') +
       (kru ? '<button type="button" class="sn-i" data-kru="mine"><span>⚙️</span>วิชาที่ฉันสอน</button>' : '') +
       (DB === LocalDB ? '' : '<div class="sn-sec">สลับระบบ</div>' +
