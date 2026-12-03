@@ -686,7 +686,7 @@
     if (DB === LocalDB || DB.role === 'director' || (isKru() && kruPP6().indexOf(rec.level + '/' + rec.room) < 0) || syncQ[rec.key]) return;
     syncQ[rec.key] = setTimeout(function () {
       delete syncQ[rec.key];
-      saveEdited('pp6', rec.data, rec.key, { auto: true }).then(function (nr) { nr._sync = rec._sync; }, function (e) { console.warn('pp6 sync save', e); });
+      saveEdited('pp6', rec.data, rec.key, { auto: true }).then(function (nr) { nr._sync = rec._sync; rec._needSave = false; }, function (e) { console.warn('pp6 sync save', e); });
     }, 1500);
   }
   function virtualPP6(cls, rs) {
@@ -696,7 +696,7 @@
       if (real.data) {
         var p5r = rs.filter(function (r) { return r.slot !== 'pp6' && r.data; });
         var sg = (real.uploadedAt || 0) + '|' + p5r.map(function (r) { return r.key + ':' + (r.uploadedAt || 0); }).join(',');
-        if (real._sync !== sg) { real._sync = sg; var nch = PP5Model.syncPP6(real.data, p5r.map(function (r) { return r.data; })); if (nch) { real.synced = (real.synced || 0) + nch; persistSync(real); } }
+        if (real._sync !== sg) { real._sync = sg; var nch = PP5Model.syncPP6(real.data, p5r.map(function (r) { return r.data; })); if (nch) { real.synced = (real.synced || 0) + nch; real._needSave = true; persistSync(real); } }
       }
       return real;
     }
@@ -932,7 +932,7 @@
     var rec = {
       key: key, year: meta.year, level: meta.level, room: meta.room, slot: slot,
       fileName: fileNameFor(kind, meta, built.ext), origName: '(กรอกในระบบ)', size: blob.size, uploadedAt: Date.now(), blob: blob,
-      data: data, settings: (existing && existing.settings) || (old && old.settings) || undefined, auto: !!opt.auto
+      data: data, settings: (existing && existing.settings) || (old && old.settings) || undefined, auto: !!opt.auto, sync: !!opt.sync
     };
     var saved = await DB.put(rec);
     if (saved && typeof saved === 'object') Object.assign(rec, saved);
@@ -1597,7 +1597,7 @@
       return '<span class="cf-ok" title="ยืนยันเมื่อ ' + esc(fmtWhen(cf.at)) + (cf.by ? ' โดย ' + esc(cf.by) : '') + '">📢 ประกาศแล้ว ภาค ' + t + '</span><button class="btn cf-undo" ' + attr('unconfirm') + '>ยกเลิกประกาศ</button>';
     }
     if (!recComplete(rec, 'pp5')) return '';
-    return '<button class="btn cf-go" ' + attr('confirm') + '>📢 ยืนยันประกาศคะแนน ภาค ' + t + '</button>';
+    return '<button class="btn cf-go" ' + attr('confirm') + ' title="ประกาศคะแนนให้ผู้ปกครอง + บันทึกคะแนนลง ปพ.6">📢 ยืนยันประกาศคะแนน ภาค ' + t + '</button>';
   }
   // บันทึกวิชา/ปพ.6 ของห้องที่มีวิชาประกาศแล้ว → อัปเดตหน้าประกาศผลของห้องนั้นให้อัตโนมัติ
   var repubT = {};
@@ -1615,10 +1615,62 @@
       } catch (e) { console.warn('republish', e); }
     }, 2500);
   }
+  // หลังกดประกาศ: บันทึกคะแนนล่าสุดจาก ปพ.5 ลง ปพ.6 ของห้อง (ถ้าห้องนั้นมีไฟล์ ปพ.6 ในระบบ)
+  async function savePP6Of(cls) {
+    var rs = recsOf(cls), real = rs.filter(function (r) { return r.slot === 'pp6' && r.data; })[0];
+    if (!real) return false;
+    real._sync = null; virtualPP6(cls, rs);
+    if (!real._needSave) return false;
+    clearTimeout(syncQ[real.key]); delete syncQ[real.key];
+    await saveEdited('pp6', real.data, real.key, { auto: true, sync: true });
+    real._needSave = false;
+    return true;
+  }
+  // ประกาศคะแนนทุกวิชาของครูที่กรอกครบแล้ว (ภาคปัจจุบัน) ด้วยปุ่มเดียว
+  function readyToPub() {
+    return kruSubs().map(function (x) { var p = x.split('|'), c = p[0].split('/'); return records.filter(function (r) { return r.year === state.year && r.level === +c[0] && r.room === +c[1] && r.slot === p[1]; })[0]; })
+      .filter(function (r) { return r && r.data && r.year >= curYear() && recComplete(r, 'pp5') && !isConfirmed(r); });
+  }
+  function pubBar() {
+    if (!DB.confirmPub || !isKru()) return '';
+    var t = PP5Model.activeTerm(state.year), cnt = progress('pub'), ready = readyToPub();
+    if (!cnt[1]) return '';
+    return '<div class="card pub-bar' + (ready.length ? '' : ' done') + '"><div class="pb-t"><b>📢 ประกาศคะแนน ภาค ' + t + ': ประกาศแล้ว ' + cnt[0] + '/' + cnt[1] + ' วิชา</b>' +
+      '<span>' + (ready.length ? '⚠️ <b>กดประกาศผลเพื่อบันทึกคะแนนลง ปพ.6</b> และให้ผู้ปกครองเห็นคะแนน · พร้อมประกาศ ' + ready.length + ' วิชา: ' + esc(ready.map(function (r) { return 'ป.' + r.level + '/' + r.room + ' ' + (r.data.meta.subject || ''); }).join(' · ')) : cnt[0] >= cnt[1] ? 'ประกาศครบทุกวิชาแล้ว ✓' : 'วิชาที่เหลือยังกรอกไม่ครบ — กรอกครบแล้วจึงประกาศได้') + '</span></div>' +
+      (ready.length ? '<button class="btn cf-go big pulse" data-todo="pubAll" title="ประกาศคะแนน + บันทึกลง ปพ.6">📢 ประกาศทั้งหมดที่พร้อม (' + ready.length + ' วิชา)</button>' : '') + '</div>';
+  }
+  async function confirmAllMine() {
+    var list = readyToPub(), t = PP5Model.activeTerm(state.year);
+    if (!list.length) { toast('ยังไม่มีวิชาที่กรอกครบและรอประกาศ', 'info'); return; }
+    if (!confirm('📢 ประกาศคะแนนภาคเรียนที่ ' + t + ' ทั้งหมด ' + list.length + ' วิชา\n\n' + list.map(function (r) { return '• ป.' + r.level + '/' + r.room + ' ' + (r.data.meta.subject || ''); }).join('\n') + '\n\n• บันทึกคะแนนลง ปพ.6 ของแต่ละห้อง\n• ผู้ปกครองเห็นคะแนนวิชาเหล่านี้ทันที\n\nกด ตกลง = ประกาศ')) return;
+    var ok = 0, bad = [], cls = {};
+    try {
+      for (var i = 0; i < list.length; i++) {
+        var r = list[i];
+        setBusy('กำลังยืนยัน ' + (i + 1) + '/' + list.length + ' : ป.' + r.level + '/' + r.room + ' ' + (r.data.meta.subject || ''));
+        try { r.settings = await DB.confirmPub(r.key, t, true); ok++; cls[classKey(r.year, r.level, r.room)] = { year: r.year, level: r.level, room: r.room }; }
+        catch (e) { bad.push('ป.' + r.level + '/' + r.room + ' ' + (r.data.meta.subject || '') + ': ' + (e && e.message ? e.message : e)); }
+      }
+      var ks = Object.keys(cls);
+      for (var j = 0; j < ks.length; j++) {
+        var c = cls[ks[j]];
+        setBusy('กำลังอัปเดตหน้าประกาศผล ป.' + c.level + '/' + c.room + ' (' + (j + 1) + '/' + ks.length + ')');
+        try {
+          var need = recsOf(c).filter(function (x) { return !x.data; });
+          if (need.length) await DB.ensureData(need);
+          var pub = PP5Publish.compileClass(ctxFor(c));
+          if (pub.students.length) await DB.publish(pub.key, pub);
+          await savePP6Of(c);
+        } catch (e2) { bad.push('ป.' + c.level + '/' + c.room + ' (หน้าประกาศผล): ' + (e2 && e2.message ? e2.message : e2)); }
+      }
+    } finally { setBusy(''); }
+    toast(bad.length ? 'ประกาศแล้ว ' + ok + ' วิชา · ไม่สำเร็จ ' + bad.length + ' (' + bad.slice(0, 2).join(' / ') + ')' : '📢 ประกาศคะแนนแล้ว ' + ok + ' วิชา · บันทึกลง ปพ.6 และผู้ปกครองดูได้ทันที', bad.length ? 'err' : 'ok');
+    render();
+  }
   async function confirmPub(rec, on) {
     var t = confTerm(rec), name = (rec.data && rec.data.meta.subject) || '', where = 'ป.' + rec.level + '/' + rec.room;
     if (on && !recComplete(rec, 'pp5')) { toast('วิชานี้ยังกรอกไม่ครบของภาค ' + t + ' — กรอกให้ครบก่อนจึงยืนยันประกาศได้', 'err'); return; }
-    if (!confirm(on ? '📢 ยืนยันประกาศคะแนน\n\nวิชา ' + name + ' ' + where + ' ภาคเรียนที่ ' + t + '\nผู้ปกครองจะเห็นคะแนนวิชานี้ในหน้าประกาศผลทันที\n\nกด ตกลง = ประกาศ'
+    if (!confirm(on ? '📢 ยืนยันประกาศคะแนน\n\nวิชา ' + name + ' ' + where + ' ภาคเรียนที่ ' + t + '\n• บันทึกคะแนนลง ปพ.6 ของห้อง\n• ผู้ปกครองเห็นคะแนนวิชานี้ในหน้าประกาศผลทันที\n\nกด ตกลง = ประกาศ'
       : 'ยกเลิกประกาศคะแนนวิชา ' + name + ' ' + where + ' ภาค ' + t + ' ?\nหน้าประกาศผลจะขึ้นว่า "รอครูประกาศ" แทนคะแนนวิชานี้')) return;
     var cls = { year: rec.year, level: rec.level, room: rec.room };
     try {
@@ -1628,7 +1680,8 @@
       if (need.length) await DB.ensureData(need);
       var c = ctxFor(cls), pub = PP5Publish.compileClass(c);
       if (pub.students.length) await DB.publish(pub.key, pub);
-      toast(on ? '📢 ประกาศคะแนน ' + name + ' ' + where + ' ภาค ' + t + ' แล้ว · ผู้ปกครองดูได้ทันที' : 'ยกเลิกประกาศแล้ว · หน้าประกาศผลขึ้นว่า "รอครูประกาศ"', 'ok');
+      if (on) { try { await savePP6Of(cls); } catch (e6) { console.warn('pp6', e6); } }
+      toast(on ? '📢 ประกาศคะแนน ' + name + ' ' + where + ' ภาค ' + t + ' แล้ว · บันทึกลง ปพ.6 และผู้ปกครองดูได้ทันที' : 'ยกเลิกประกาศแล้ว · หน้าประกาศผลขึ้นว่า "รอครูประกาศ"', 'ok');
     } catch (e) { console.error(e); toast((on ? 'ประกาศไม่สำเร็จ: ' : 'ยกเลิกไม่สำเร็จ: ') + (e && e.message ? e.message : e), 'err'); }
     finally { setBusy(''); render(); }
   }
@@ -1803,12 +1856,16 @@
       var needL = records.filter(function (r) { return r.year === yr && !r.data && (kruSubs().some(function (x) { var q = x.split('|'); return q[0] === r.level + '/' + r.room && q[1] === r.slot; }) || kruPP6().indexOf(r.level + '/' + r.room) >= 0); });
       if (needL.length) { mineLoading = true; DB.ensureData(needL).then(function () { mineLoading = false; if (state.tab === 'subjects' && isKru() && !state.level && !PP5Editor.active()) render(); }, function () { mineLoading = false; }); }
     }
-    view.innerHTML = (tdl.length ? todoCard(tdl) : '') + (items.length ? h : '<div class="card empty-state"><b>ยังไม่ได้เลือกวิชาที่สอน</b><br><button class="btn pri" data-kru="mine">⚙️ วิชาที่ฉันสอน</button></div>') +
+    if (DB.confirmPub && readyToPub().length) {
+      var rk = 'pp5-pubremind:' + state.year; var rs0 = false; try { rs0 = !!sessionStorage.getItem(rk); } catch (e) {}
+      if (!rs0) { try { sessionStorage.setItem(rk, '1'); } catch (e) {} setTimeout(function () { toast('⚠️ มี ' + readyToPub().length + ' วิชาที่กรอกครบแล้ว — กดประกาศผลเพื่อบันทึกคะแนนลง ปพ.6', 'info'); }, 800); }
+    }
+    view.innerHTML = pubBar() + (tdl.length ? todoCard(tdl) : '') + (items.length ? h : '<div class="card empty-state"><b>ยังไม่ได้เลือกวิชาที่สอน</b><br><button class="btn pri" data-kru="mine">⚙️ วิชาที่ฉันสอน</button></div>') +
       '<div class="mine-foot"><button class="btn" data-kru="mine">⚙️ เพิ่ม/ลด วิชาที่ฉันสอน</button></div>';
     view.onchange = null;
     view.onclick = async function (e) {
       var td = e.target.closest('[data-todo]');
-      if (td) { if (td.dataset.todo === 'check') openReadiness(); else if (td.dataset.todo === 'backup') openBackup(false); else openTodo(td.dataset.todo); return; }
+      if (td) { if (td.dataset.todo === 'check') openReadiness(); else if (td.dataset.todo === 'backup') openBackup(false); else if (td.dataset.todo === 'pubAll') confirmAllMine(); else openTodo(td.dataset.todo); return; }
       var b = e.target.closest('[data-mine]'); if (!b) return;
       if (b.dataset.mine === 'confirm' || b.dataset.mine === 'unconfirm') {   // อยู่หน้าเดิม (ไม่เปิดห้อง)
         var rc = records.filter(function (r) { return r.key === b.dataset.key; })[0];

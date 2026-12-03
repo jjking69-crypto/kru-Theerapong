@@ -234,7 +234,13 @@ function api_list(pin) { checkPin_(pin); return allEntries_(); }
 /** บันทึกไฟล์ (อัปโหลด หรือที่ระบบสร้างจากการกรอกในระบบ) */
 function api_save(pin, entry, fileB64, dataJson) {
   if (!entry || !entry.key) throw new Error('ข้อมูลไม่ครบ');
-  needScope_(pin, entry.origName === '(กรอกในระบบ)' ? 'allowEdit' : 'allowUpload', entry.level, entry.room, entry.slot);
+  var sflag = entry.origName === '(กรอกในระบบ)' ? 'allowEdit' : 'allowUpload';
+  if (entry.slot === 'pp6' && entry.sync && roleOf_(pin) === 'kru') {
+    // ครูประจำวิชากดประกาศคะแนน → บันทึกคะแนนล่าสุดจาก ปพ.5 ลง ปพ.6 ของห้องที่ตัวเองสอน
+    need_(pin, sflag);
+    var kk = kruOf_(pin), cc = entry.level + '/' + entry.room;
+    if (!((kk.pp6 || []).indexOf(cc) >= 0 || (kk.subs || []).some(function (x) { return x.indexOf(cc + '|') === 0; }))) throw new Error('ห้องนี้ไม่อยู่ในรายการที่คุณสอน');
+  } else needScope_(pin, sflag, entry.level, entry.room, entry.slot);
   return withLock_(function () {
     var old = getEntry_(entry.key);
     var file = null;
@@ -259,7 +265,7 @@ function api_save(pin, entry, fileB64, dataJson) {
       by: whoOf_(pin), hist: hist
     };
     putEntry_(saved);
-    logAct_(pin, entry.origName === '(กรอกในระบบ)' ? (entry.auto ? 'บันทึกอัตโนมัติ' : 'บันทึก (กรอกในระบบ)') : 'อัปโหลดไฟล์ ' + (entry.origName || ''), entry.key);
+    logAct_(pin, entry.sync ? 'อัปเดตคะแนน ปพ.6 จาก ปพ.5' : entry.origName === '(กรอกในระบบ)' ? (entry.auto ? 'บันทึกอัตโนมัติ' : 'บันทึก (กรอกในระบบ)') : 'อัปโหลดไฟล์ ' + (entry.origName || ''), entry.key);
     return saved;
   });
 }

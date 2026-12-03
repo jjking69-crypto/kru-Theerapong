@@ -969,3 +969,10 @@ a.adm-open { display: block; text-decoration: underline; font-weight: 700; curso
 @media (max-width: 640px) { .ed-steps { flex-wrap: nowrap; overflow-x: auto; } }
 .ed-steps { position: static; }
 .sn-cnt.pub { background: #f59e0b33; color: #fed7aa; } .sn-cnt.pub.full { background: #16a34a55; color: #dcfce7; }
+/* แถบประกาศคะแนนทั้งหมด */
+.pub-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border: 2px solid #86efac; background: #f0fdf4; margin-bottom: 14px; }
+.pub-bar.done { border-color: #bbf7d0; }
+.pub-bar .pb-t { flex: 1 1 280px; display: grid; gap: 2px; } .pub-bar .pb-t b { font-size: 17px; } .pub-bar .pb-t span { font-size: 13.5px; color: #475569; }
+.btn.cf-go.big { font-size: 16px; padding: 10px 18px; border-radius: 14px; }
+.btn.cf-go.pulse { animation: cfPulse 1.6s ease-in-out infinite; }
+@keyframes cfPulse { 50% { box-shadow: 0 0 0 6px #22c55e44; } }
