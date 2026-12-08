@@ -141,6 +141,7 @@
         self.role = r && r.role; self.flags = (r && r.flags) || {}; self.flagDefs = (r && r.flagDefs) || {};
         self.publicUrl = r && r.publicUrl; self.curYear = r && r.curYear; self.curYearFixed = r && r.curYearFixed;
         self.me = (r && r.me) || null;   // ครูรายบุคคล: { name, subs, pp6 }
+        self.pinDefault = (r && r.pinDefault) || null; self.storeKB = r && r.storeKB;
         var link = document.getElementById('driveLink');
         if (link && self.rootUrl) { link.href = self.rootUrl; link.hidden = false; }
       });
@@ -242,6 +243,7 @@
     xpdfCachePut: async function (key, stamp, blob, name) { return call('api_xpdfCachePut', [key, stamp, await blobToB64(blob), name]); },
     fontTTF: function () { return call('api_fontTTF'); },
     versions: function (key) { return call('api_versions', [key]); },
+    setPins: function (v) { return call('api_setPins', [JSON.stringify(v)]); },
     confirmPub: function (key, term, on) { return call('api_confirm', [key, term, !!on]); },
     restore: function (key, i) { return call('api_restore', [key, i]); },
     log: function (n) { return call('api_log', [n || 300]); },

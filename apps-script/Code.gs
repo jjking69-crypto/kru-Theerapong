@@ -8,11 +8,14 @@
  */
 
 // ===== ตั้งค่า =====
-// รหัสผ่านเข้าหลังบ้าน: ครู / ผู้ดูแลระบบหลัก (เปิด-ปิดทุกระบบได้)
-var TEACHER_PIN = '72030101';
-var ADMIN_PIN = '555666';
+// รหัสผ่านระบบโรงเรียน / แอดมิน / ผู้อำนวยการ: ตั้งและเปลี่ยนได้ที่หน้าแอดมิน (การ์ด "🔑 รหัสเข้าใช้")
+// เก็บไว้ใน Script Properties (ไม่อยู่ในโค้ด) · ค่าด้านล่างเป็นค่าเริ่มต้นชั่วคราวเท่านั้น — เปิดเผยแล้ว ต้องเปลี่ยนทันทีหลังติดตั้ง
+var PIN_DEFAULTS = { TEACHER_PIN: '72030101', ADMIN_PIN: '555666', DIRECTOR_PIN: '9987' };
+function pinProp_(k) { try { return PropertiesService.getScriptProperties().getProperty('PIN_' + k) || PIN_DEFAULTS[k]; } catch (e) { return PIN_DEFAULTS[k]; } }
+var TEACHER_PIN = pinProp_('TEACHER_PIN');
+var ADMIN_PIN = pinProp_('ADMIN_PIN');
 // ผู้อำนวยการ: ดู/ติดตามงานได้ทุกห้อง แต่แก้ไขอะไรไม่ได้
-var DIRECTOR_PIN = '9987';
+var DIRECTOR_PIN = pinProp_('DIRECTOR_PIN');
 // โฟลเดอร์หลักใน Google Drive: ระบบจะสร้างไฟล์และโฟลเดอร์ทั้งหมด "ภายในโฟลเดอร์นี้เท่านั้น"
 var ROOT_FOLDER_ID = '1HcYvW2C0e-sDZZ-fX7OpRIApfz6YiHSY';
 // โฟลเดอร์ไฟล์ต้นฉบับ ปพ.5 / ปพ.6 ปีที่แล้ว: ระบบ "อ่านอย่างเดียว" เพื่อใช้เป็นแม่แบบของแต่ละห้อง/วิชา
@@ -175,15 +178,52 @@ function trashById_(id) {
   if (!id) return;
   try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* ไม่มีไฟล์แล้ว */ }
 }
-function getEntry_(key) { var v = props_().getProperty(PROP_PREFIX + key); return v ? JSON.parse(v) : null; }
-function putEntry_(entry) { props_().setProperty(PROP_PREFIX + entry.key, JSON.stringify(entry)); }
-function allEntries_() {
-  var all = props_().getProperties(), out = [];
+// ดัชนีไฟล์: ปีปัจจุบันเก็บใน Script Properties (เร็ว) · ปีเก่าย้ายไปไฟล์ใน Drive อัตโนมัติเมื่อพื้นที่ใกล้เต็ม (Script Properties จุได้ ~500KB)
+var ARCH_PROP = 'REC_ARCHIVE_ID', ARCH_LIMIT = 330000;
+function readArch_() { var id = props_().getProperty(ARCH_PROP); if (!id) return {}; try { return JSON.parse(readText_(id) || '{}'); } catch (e) { return {}; } }
+function writeArch_(m) { props_().setProperty(ARCH_PROP, writeText_(subFolder_(rootFolder_(), DATA_FOLDER_NAME), 'ดัชนีข้อมูลปีเก่า (ห้ามลบ).json', props_().getProperty(ARCH_PROP), JSON.stringify(m))); }
+function propsKB_() { var a = props_().getProperties(), n = 0; Object.keys(a).forEach(function (k) { n += k.length + String(a[k]).length; }); return Math.round(n / 1024); }
+function getEntry_(key) {
+  var v = props_().getProperty(PROP_PREFIX + key);
+  if (v) return JSON.parse(v);
+  return readArch_()[key] || null;
+}
+function putEntry_(entry) {
+  var arch = props_().getProperty(ARCH_PROP) ? readArch_() : null;
+  if (arch && arch[entry.key] && !props_().getProperty(PROP_PREFIX + entry.key)) { arch[entry.key] = entry; writeArch_(arch); return; }
+  props_().setProperty(PROP_PREFIX + entry.key, JSON.stringify(entry));
+  archiveOld_();
+}
+function delEntry_(key) {
+  props_().deleteProperty(PROP_PREFIX + key);
+  if (props_().getProperty(ARCH_PROP)) { var a = readArch_(); if (a[key]) { delete a[key]; writeArch_(a); } }
+}
+// พื้นที่ใกล้เต็ม → ย้ายดัชนีของปีก่อนหน้าไปไฟล์ใน Drive
+function archiveOld_() {
+  var all = props_().getProperties(), n = 0;
+  Object.keys(all).forEach(function (k) { n += k.length + String(all[k]).length; });
+  if (n < ARCH_LIMIT) return 0;
+  var cy = curYear_(), arch = readArch_(), moved = [];
   Object.keys(all).forEach(function (k) {
-    if (k.indexOf(PROP_PREFIX) === 0) { try { out.push(JSON.parse(all[k])); } catch (e) { /* ข้าม */ } }
+    if (k.indexOf(PROP_PREFIX) !== 0) return;
+    try { var e = JSON.parse(all[k]); if (+e.year < cy) { arch[e.key] = e; moved.push(k); } } catch (er) { /* ข้าม */ }
   });
+  if (!moved.length) return 0;
+  writeArch_(arch);
+  moved.forEach(function (k) { props_().deleteProperty(k); });
+  return moved.length;
+}
+function allEntries_() {
+  var all = props_().getProperties(), out = [], seen = {};
+  Object.keys(all).forEach(function (k) {
+    if (k.indexOf(PROP_PREFIX) === 0) { try { var e = JSON.parse(all[k]); seen[e.key] = 1; out.push(e); } catch (er) { /* ข้าม */ } }
+  });
+  if (all[ARCH_PROP]) { var a = readArch_(); Object.keys(a).forEach(function (k) { if (!seen[k]) out.push(a[k]); }); }
   return out;
 }
+// ฉบับก่อนหน้า: เก็บแบบย่อ (ประหยัดพื้นที่) · อ่านได้ทั้งแบบเก่า/ใหม่
+function hx_(x) { return { dataId: x.d || x.dataId, fileId: x.f || x.fileId || null, at: x.t || x.at || 0, by: x.b || x.by || '', origName: x.o || x.origName || '', fileName: x.n || x.fileName || '' }; }
+function hc_(x) { x = hx_(x); var o = { d: x.dataId, t: x.at }; if (x.fileId) o.f = x.fileId; if (x.by) o.b = String(x.by).slice(0, 40); if (x.origName && x.origName !== '(กรอกในระบบ)') o.o = String(x.origName).slice(0, 60); return o; }
 function withLock_(fn) {
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
@@ -213,10 +253,29 @@ function writeText_(folder, name, id, text) {
 function api_ping(pin) {
   var role = checkPin_(pin);
   var root = rootFolder_();
-  return { ok: true, rootUrl: role === 'admin' ? root.getUrl() : null, role: role, flags: flags_(), flagDefs: FLAG_DEFS, publicUrl: webUrl_(), curYear: curYear_(), curYearFixed: !!props_().getProperty('CUR_YEAR'), me: role === 'kru' ? kruPublic_(kruOf_(pin)) : null };
+  return { ok: true, rootUrl: role === 'admin' ? root.getUrl() : null, role: role, flags: flags_(), flagDefs: FLAG_DEFS, publicUrl: webUrl_(), curYear: curYear_(), curYearFixed: !!props_().getProperty('CUR_YEAR'), me: role === 'kru' ? kruPublic_(kruOf_(pin)) : null,
+    pinDefault: role === 'admin' ? Object.keys(PIN_DEFAULTS).filter(function (k) { return !props_().getProperty('PIN_' + k); }) : null, storeKB: role === 'admin' ? propsKB_() : null };
 }
 /** จำนวนหลักของรหัส (ให้แป้นกดแสดงจุดครบ) — ไม่บอกตัวรหัส */
 function api_pinInfo() { return { teacher: String(TEACHER_PIN || '').length, admin: String(ADMIN_PIN || '').length, director: String(DIRECTOR_PIN || '').length, kru: 4 }; }
+/** แอดมินตั้ง/เปลี่ยนรหัส ระบบโรงเรียน · แอดมิน · ผู้อำนวยการ (ตัวเลข 4–12 หลัก ห้ามซ้ำกัน/ซ้ำรหัสครู) */
+function api_setPins(pin, json) {
+  if (checkPin_(pin) !== 'admin') throw new Error('เฉพาะผู้ดูแลระบบหลัก');
+  var v = JSON.parse(json || '{}'), map = { teacher: 'TEACHER_PIN', admin: 'ADMIN_PIN', director: 'DIRECTOR_PIN' }, cur = { TEACHER_PIN: TEACHER_PIN, ADMIN_PIN: ADMIN_PIN, DIRECTOR_PIN: DIRECTOR_PIN };
+  Object.keys(map).forEach(function (k) {
+    if (v[k] == null || v[k] === '') return;
+    var p = String(v[k]).trim();
+    if (!/^\d{4,12}$/.test(p)) throw new Error('รหัสต้องเป็นตัวเลข 4–12 หลัก');
+    cur[map[k]] = p;
+  });
+  var vals = [cur.TEACHER_PIN, cur.ADMIN_PIN, cur.DIRECTOR_PIN].map(String);
+  if (vals[0] === vals[1] || vals[0] === vals[2] || vals[1] === vals[2]) throw new Error('รหัสทั้ง 3 ระบบต้องไม่ซ้ำกัน');
+  var kp = kruList_().map(function (k) { return String(k.pin); });
+  if (vals.some(function (x) { return kp.indexOf(x) >= 0; })) throw new Error('รหัสซ้ำกับรหัสครูรายบุคคล — เลือกรหัสอื่น');
+  Object.keys(cur).forEach(function (k) { props_().setProperty('PIN_' + k, String(cur[k])); });
+  logAct_(pin, 'เปลี่ยนรหัสเข้าใช้ระบบ', '');
+  return { ok: true, lengths: { teacher: cur.TEACHER_PIN.length, admin: cur.ADMIN_PIN.length, director: cur.DIRECTOR_PIN.length } };
+}
 /** ตรวจรหัสจากแป้นตัวเลข (หน้าแรก/หลังบ้าน) */
 function api_checkPin(pin) {
   try { return { role: checkPin_(pin) }; } catch (e) { return { role: null, locked: /LOCKED/.test(e.message) }; }
@@ -230,101 +289,3 @@ function api_setFlags(pin, json) {
   return out;
 }
 function api_list(pin) { checkPin_(pin); return allEntries_(); }
-
-/** บันทึกไฟล์ (อัปโหลด หรือที่ระบบสร้างจากการกรอกในระบบ) */
-function api_save(pin, entry, fileB64, dataJson) {
-  if (!entry || !entry.key) throw new Error('ข้อมูลไม่ครบ');
-  var sflag = entry.origName === '(กรอกในระบบ)' ? 'allowEdit' : 'allowUpload';
-  if (entry.slot === 'pp6' && entry.sync && roleOf_(pin) === 'kru') {
-    // ครูประจำวิชากดประกาศคะแนน → บันทึกคะแนนล่าสุดจาก ปพ.5 ลง ปพ.6 ของห้องที่ตัวเองสอน
-    need_(pin, sflag);
-    var kk = kruOf_(pin), cc = entry.level + '/' + entry.room;
-    if (!((kk.pp6 || []).indexOf(cc) >= 0 || (kk.subs || []).some(function (x) { return x.indexOf(cc + '|') === 0; }))) throw new Error('ห้องนี้ไม่อยู่ในรายการที่คุณสอน');
-  } else needScope_(pin, sflag, entry.level, entry.room, entry.slot);
-  return withLock_(function () {
-    var old = getEntry_(entry.key);
-    var file = null;
-    if (fileB64) {
-      var blob = Utilities.newBlob(Utilities.base64Decode(fileB64), entry.mime || 'application/octet-stream', safeName_(entry.fileName));
-      file = classFolder_(entry).createFile(blob);
-    }
-    var dataFolder = subFolder_(rootFolder_(), DATA_FOLDER_NAME);
-    var dataFile = dataFolder.createFile(safeName_(entry.key) + '.json', dataJson, 'application/json');
-    // เก็บฉบับก่อนหน้าไว้ย้อนกลับได้ (5 ฉบับล่าสุด) แทนการทิ้งทันที
-    var hist = (old && old.hist) || [];
-    if (old && old.dataId) {
-      hist.unshift({ dataId: old.dataId, fileId: file ? old.fileId : null, fileName: old.fileName, origName: old.origName, at: old.uploadedAt || 0, by: old.by || '' });
-      while (hist.length > HIST_MAX) { var x = hist.pop(); trashById_(x.dataId); trashById_(x.fileId); }
-    } else if (old && file) trashById_(old.fileId);
-    var saved = {
-      key: entry.key, year: entry.year, level: entry.level, room: entry.room, stage: entry.stage || 'ป',
-      slot: entry.slot, fileName: entry.fileName, origName: entry.origName, size: entry.size,
-      uploadedAt: entry.uploadedAt || Date.now(), school: entry.school || '',
-      fileId: file ? file.getId() : (old && old.fileId) || null, url: file ? file.getUrl() : (old && old.url) || null,
-      dataId: dataFile.getId(), settings: old && old.settings ? old.settings : (entry.settings || null),
-      by: whoOf_(pin), hist: hist
-    };
-    putEntry_(saved);
-    logAct_(pin, entry.sync ? 'อัปเดตคะแนน ปพ.6 จาก ปพ.5' : entry.origName === '(กรอกในระบบ)' ? (entry.auto ? 'บันทึกอัตโนมัติ' : 'บันทึก (กรอกในระบบ)') : 'อัปโหลดไฟล์ ' + (entry.origName || ''), entry.key);
-    return saved;
-  });
-}
-function api_getData(pin, keys) {
-  checkPin_(pin);
-  var out = {}, list = [];
-  (keys || []).forEach(function (key) { var e = getEntry_(key); if (e && e.dataId) list.push({ key: key, id: e.dataId }); });
-  // อ่านหลายไฟล์พร้อมกัน (เร็วกว่าอ่านทีละไฟล์) · ไม่สำเร็จ → อ่านแบบปกติ
-  try {
-    var tok = ScriptApp.getOAuthToken();
-    for (var b = 0; b < list.length; b += 15) {
-      var part = list.slice(b, b + 15);
-      UrlFetchApp.fetchAll(part.map(function (x) { return { url: 'https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(x.id) + '?alt=media', headers: { Authorization: 'Bearer ' + tok }, muteHttpExceptions: true }; }))
-        .forEach(function (rs, k) { if (rs.getResponseCode() === 200) out[part[k].key] = rs.getContentText('UTF-8'); });
-    }
-  } catch (e) { /* ไม่มีสิทธิ์เรียกภายนอก → ใช้ DriveApp */ }
-  list.forEach(function (x) {
-    if (out[x.key] != null) return;
-    try { out[x.key] = DriveApp.getFileById(x.id).getBlob().getDataAsString('UTF-8'); } catch (err) { /* ไฟล์หาย */ }
-  });
-  return out;
-}
-function api_saveSettings(pin, key, settingsJson) {
-  need_(pin, null);
-  return withLock_(function () {
-    var e = getEntry_(key);
-    if (!e) throw new Error('ไม่พบไฟล์นี้ในระบบ');
-    needScope_(pin, null, e.level, e.room, e.slot);
-    e.settings = settingsJson ? JSON.parse(settingsJson) : null;
-    putEntry_(e);
-    return true;
-  });
-}
-// ===== ฉบับก่อนหน้า (ย้อนกลับได้) =====
-var HIST_MAX = 5;
-/** รายการฉบับก่อนหน้าของวิชา/ห้องนี้ (ใหม่ → เก่า) */
-function api_versions(pin, key) {
-  var e = getEntry_(key);
-  if (!e) return [];
-  needScope_(pin, null, e.level, e.room, e.slot);
-  return (e.hist || []).map(function (x, i) { return { i: i, at: x.at, by: x.by || '', origName: x.origName || '', fileName: x.fileName || '' }; });
-}
-/** ย้อนกลับไปใช้ฉบับที่ i · ฉบับปัจจุบันถูกเก็บไว้ในรายการแทน (ย้อนกลับมาได้อีก) */
-function api_restore(pin, key, i) {
-  need_(pin, 'allowEdit');
-  return withLock_(function () {
-    var e = getEntry_(key);
-    if (!e) throw new Error('ไม่พบข้อมูลนี้ในระบบ');
-    needScope_(pin, 'allowEdit', e.level, e.room, e.slot);
-    var hist = e.hist || [], v = hist[i];
-    if (!v) throw new Error('ไม่พบฉบับที่เลือก');
-    hist.splice(i, 1);
-    hist.unshift({ dataId: e.dataId, fileId: v.fileId ? e.fileId : null, fileName: e.fileName, origName: e.origName, at: e.uploadedAt || 0, by: e.by || '' });
-    e.dataId = v.dataId;
-    if (v.fileId) { e.fileId = v.fileId; try { e.url = DriveApp.getFileById(v.fileId).getUrl(); } catch (er) { /* ไม่เป็นไร */ } }
-    e.fileName = v.fileName || e.fileName; e.origName = v.origName || e.origName; e.uploadedAt = Date.now(); e.by = whoOf_(pin);
-    e.hist = hist.slice(0, HIST_MAX);
-    putEntry_(e);
-    logAct_(pin, 'ย้อนกลับฉบับก่อนหน้า (' + fmtTh_(v.at) + ')', key);
-    return e;
-  });
-}

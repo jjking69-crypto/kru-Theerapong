@@ -399,7 +399,27 @@
     render(); var c = $('supLog'); if (c) c.scrollIntoView({ block: 'start' });
   }
   function pinCard() {
-    return '<section class="card sup-card"><h2>🔑 รหัสเข้าใช้</h2><p class="sub">รหัสระบบโรงเรียน (แก้ได้ทุกชั้นทุกวิชา) รหัสผู้อำนวยการ และรหัสแอดมิน ตั้งไว้ใน Code.gs (TEACHER_PIN / DIRECTOR_PIN / ADMIN_PIN) · รหัสครูรายบุคคลตั้งที่การ์ด "ครูรายบุคคล" ด้านบน</p></section>';
+    var def = DB.pinDefault || [], nm = { TEACHER_PIN: 'ระบบโรงเรียน', ADMIN_PIN: 'แอดมิน', DIRECTOR_PIN: 'ผู้อำนวยการ' };
+    var inp = function (k, label) { return '<label>' + label + '<input type="password" inputmode="numeric" autocomplete="new-password" maxlength="12" data-pin="' + k + '" placeholder="รหัสใหม่ (ตัวเลข 4–12 หลัก)"></label>'; };
+    return '<section class="card sup-card" id="supPins"><h2>🔑 รหัสเข้าใช้</h2>' +
+      (def.length ? '<p class="pin-warn">⚠️ รหัส <b>' + def.map(function (k) { return nm[k]; }).join(', ') + '</b> ยังเป็นค่าเริ่มต้นที่เปิดเผยแล้ว — <b>ต้องเปลี่ยนทันที</b> ก่อนใช้งานจริง</p>' : '<p class="sub">✓ ตั้งรหัสเองแล้ว (เก็บในระบบ ไม่อยู่ในโค้ด)</p>') +
+      '<p class="sub">ใส่เฉพาะรหัสที่ต้องการเปลี่ยน ช่องที่เว้นว่าง = ใช้รหัสเดิม · รหัสครูรายบุคคลตั้งที่การ์ด "ครูรายบุคคล" · เปลี่ยนแล้วแจ้งผู้ใช้ด้วย</p>' +
+      '<div class="pin-g">' + inp('teacher', '🏫 ระบบโรงเรียน') + inp('admin', '🛡 แอดมิน') + inp('director', '👔 ผู้อำนวยการ') + '</div>' +
+      '<div class="slot-acts"><button class="btn pri" id="supPinSave">💾 บันทึกรหัสใหม่</button></div>' +
+      (DB.storeKB != null ? '<p class="sub" style="margin-top:10px">พื้นที่ดัชนีข้อมูลที่ใช้: ' + DB.storeKB + ' KB จาก ~500 KB' + (DB.storeKB > 320 ? ' · ระบบจะย้ายข้อมูลปีเก่าไปเก็บใน Drive ให้อัตโนมัติ' : '') + '</p>' : '') + '</section>';
+  }
+  async function savePins() {
+    var v = {}, any = false;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-pin]'), function (i) { var x = i.value.trim(); if (x) { v[i.dataset.pin] = x; any = true; } });
+    if (!any) { toast('ใส่รหัสใหม่อย่างน้อย 1 ช่อง', 'info'); return; }
+    if (Object.keys(v).some(function (k) { return !/^\d{4,12}$/.test(v[k]); })) { toast('รหัสต้องเป็นตัวเลข 4–12 หลัก', 'err'); return; }
+    if (!confirm('บันทึกรหัสใหม่?' + (v.admin ? '\n\n⚠️ รหัสแอดมินใหม่: จดไว้ให้ดี ถ้าลืมจะเข้าหน้านี้ไม่ได้' : ''))) return;
+    try {
+      await DB.setPins(v);
+      DB.pinDefault = (DB.pinDefault || []).filter(function (k) { return !({ TEACHER_PIN: v.teacher, ADMIN_PIN: v.admin, DIRECTOR_PIN: v.director })[k]; });
+      if (v.admin) { try { sessionStorage.setItem('pp5-admin-pin', v.admin); } catch (e) {} window.__pp5pin = v.admin; }
+      toast('บันทึกรหัสใหม่แล้ว · แจ้งผู้ใช้ให้ใช้รหัสใหม่', 'ok'); render(); var c = $('supPins'); if (c) c.scrollIntoView({ block: 'start' });
+    } catch (e) { toast(e.message, 'err'); }
   }
 
   // ---------- ครูรายบุคคล (ชื่อ + รหัสเบอร์โทร 4 ตัวท้าย) ----------
@@ -467,7 +487,7 @@
   }
 
   function render() {
-    $('sup').innerHTML = '<div class="bnr" style="--bc:#7f1d1d"><div class="bi">🛡</div><div><div class="bk">เฉพาะผู้ดูแลระบบหลัก</div><div class="bt">ระบบผู้ดูแล (แอดมิน)</div><div class="bs">แยกจากระบบครู · ครูไม่เห็นหน้านี้</div></div></div>' +
+    $('sup').innerHTML = ((DB.pinDefault || []).length ? '<div class="pin-alert">🔴 <b>รหัสเข้าใช้ยังเป็นค่าเริ่มต้นที่เปิดเผยแล้ว</b> — คนอื่นอาจเข้าระบบได้ <button class="btn pri" id="supPinGo">🔑 เปลี่ยนรหัสตอนนี้</button></div>' : '') + '<div class="bnr" style="--bc:#7f1d1d"><div class="bi">🛡</div><div><div class="bk">เฉพาะผู้ดูแลระบบหลัก</div><div class="bt">ระบบผู้ดูแล (แอดมิน)</div><div class="bs">แยกจากระบบครู · ครูไม่เห็นหน้านี้</div></div></div>' +
       pubCard() + termsCard() + oldPP6Card() + '<div class="sup-grid">' + flagsCard() + rosterCard() + '</div>' + kruCard() + importCard() + libCard() + histCard() + driveCard() + yearCard() + brandCard() + overviewCard() + logCard() + tplCard() + dataCard() + pinCard();
     if (window.PP5History) PP5History.mount($('supHist'), { store: DB, toast: toast });
     var main = $('sup');
@@ -489,6 +509,8 @@
     main.onclick = function (e) {
       if (kruClick(e)) return;
       if (e.target.id === 'supTermSave') { saveTerms(); return; }
+      if (e.target.id === 'supPinSave') { savePins(); return; }
+      if (e.target.id === 'supPinGo') { var pc0 = $('supPins'); if (pc0) pc0.scrollIntoView({ block: 'start' }); return; }
       if (e.target.id === 'supLogLoad') { loadLog(); return; }
       var o6 = e.target.closest('[data-old6]'); if (o6) { openOld6(o6.dataset.old6); return; }
       var pc = e.target.closest('[data-pubc]');
